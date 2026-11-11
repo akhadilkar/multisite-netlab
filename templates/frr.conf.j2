@@ -1,0 +1,26 @@
+frr defaults traditional
+hostname {{ name }}
+service integrated-vtysh-config
+!
+interface lo
+ ip address {{ r.router_id }}/32
+ ip ospf area {{ r.loopback_area }}
+!
+{% for ifname, i in r.interfaces.items() %}
+interface {{ ifname }}
+ ip address {{ i.ip }}
+ ip ospf area {{ i.area }}
+{% if i.get('p2p') %}
+ ip ospf network point-to-point
+{% endif %}
+{% if i.get('priority') is not none %}
+ ip ospf priority {{ i.priority }}
+{% endif %}
+!
+{% endfor %}
+router ospf
+ ospf router-id {{ r.router_id }}
+{% for rg in r.get('area_ranges', []) %}
+ area {{ rg.area }} range {{ rg.prefix }}
+{% endfor %}
+!

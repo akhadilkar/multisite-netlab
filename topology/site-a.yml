@@ -1,0 +1,50 @@
+# Site A: multi-area OSPF. Single source of truth for this site.
+lab_name: site-a
+image: quay.io/frrouting/frr:10.7.1
+
+bridges:
+  - br-a0          # shared Ethernet segment for area 0 (DR/BDR election)
+
+routers:
+  a-edge:
+    router_id: 10.255.0.1
+    loopback_area: 0
+    interfaces:
+      eth1: {ip: 10.0.0.1/24, area: 0, priority: 1}
+
+  a-core1:
+    router_id: 10.255.0.2
+    loopback_area: 0
+    interfaces:
+      eth1: {ip: 10.0.0.2/24, area: 0, priority: 200}
+      eth2: {ip: 10.1.0.1/30, area: 1, p2p: true}
+    area_ranges:
+      - {area: 1, prefix: 10.1.0.0/16}
+
+  a-core2:
+    router_id: 10.255.0.3
+    loopback_area: 0
+    interfaces:
+      eth1: {ip: 10.0.0.3/24, area: 0, priority: 100}
+      eth2: {ip: 10.2.0.1/30, area: 2, p2p: true}
+    area_ranges:
+      - {area: 2, prefix: 10.2.0.0/16}
+
+  a-acc1:
+    router_id: 10.255.0.4
+    loopback_area: 1
+    interfaces:
+      eth1: {ip: 10.1.0.2/30, area: 1, p2p: true}
+
+  a-acc2:
+    router_id: 10.255.0.5
+    loopback_area: 2
+    interfaces:
+      eth1: {ip: 10.2.0.2/30, area: 2, p2p: true}
+
+links:
+  - ["a-edge:eth1", "br-a0"]
+  - ["a-core1:eth1", "br-a0"]
+  - ["a-core2:eth1", "br-a0"]
+  - ["a-core1:eth2", "a-acc1:eth1"]
+  - ["a-core2:eth2", "a-acc2:eth1"]
