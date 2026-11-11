@@ -13,6 +13,9 @@ interface {{ ifname }}
 {% if i.get('p2p') %}
  ip ospf network point-to-point
 {% endif %}
+{% if i.get('passive') %}
+ ip ospf passive
+{% endif %}
 {% if i.get('priority') is not none %}
  ip ospf priority {{ i.priority }}
 {% endif %}

@@ -1,9 +1,17 @@
-# Site A: multi-area OSPF. Single source of truth for this site.
+# Site A: multi-area OSPF, VLANs, DHCP relay, DNS. Single source of truth.
 lab_name: site-a
-image: quay.io/frrouting/frr:10.7.1
+router_image: netlab/frr:10.6.2
+host_image: netlab/host:latest
 
 bridges:
-  - br-a0          # shared Ethernet segment for area 0 (DR/BDR election)
+  br-a0: {}                  # area 0 shared segment (DR/BDR election)
+  br-a1:                     # VLAN-aware access switch behind a-acc1
+    vlan_filtering: true
+    ports:
+      "a-acc1:eth2": {trunk: [10, 20]}
+      "h1:eth1": {access: 10}
+      "h2:eth1": {access: 20}
+      "dns-a:eth1": {access: 20}
 
 routers:
   a-edge:
@@ -34,13 +42,32 @@ routers:
     router_id: 10.255.0.4
     loopback_area: 1
     interfaces:
-      eth1: {ip: 10.1.0.2/30, area: 1, p2p: true}
+      eth1:    {ip: 10.1.0.2/30, area: 1, p2p: true}
+      eth2.10: {ip: 10.1.10.1/24, area: 1, passive: true}
+      eth2.20: {ip: 10.1.20.1/24, area: 1, passive: true}
+    dhcp_relay:
+      server: 10.1.20.10
+      interfaces: [eth2.10]
 
   a-acc2:
     router_id: 10.255.0.5
     loopback_area: 2
     interfaces:
       eth1: {ip: 10.2.0.2/30, area: 2, p2p: true}
+      eth2: {ip: 10.2.30.1/24, area: 2, passive: true}
+
+hosts:
+  h1: {dhcp: true}
+  h2: {dhcp: true}
+  h3: {ip: 10.2.30.10/24, gateway: 10.2.30.1}
+  dns-a:
+    ip: 10.1.20.10/24
+    gateway: 10.1.20.1
+    dns_server:
+      domain: site-a.lab
+      pools:
+        - {tag: vlan10, start: 10.1.10.100, end: 10.1.10.199, netmask: 255.255.255.0, gateway: 10.1.10.1}
+        - {tag: vlan20, start: 10.1.20.100, end: 10.1.20.199, netmask: 255.255.255.0, gateway: 10.1.20.1}
 
 links:
   - ["a-edge:eth1", "br-a0"]
@@ -48,3 +75,8 @@ links:
   - ["a-core2:eth1", "br-a0"]
   - ["a-core1:eth2", "a-acc1:eth1"]
   - ["a-core2:eth2", "a-acc2:eth1"]
+  - ["a-acc1:eth2", "br-a1"]
+  - ["h1:eth1", "br-a1"]
+  - ["h2:eth1", "br-a1"]
+  - ["dns-a:eth1", "br-a1"]
+  - ["a-acc2:eth2", "h3:eth1"]
