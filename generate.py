@@ -30,6 +30,8 @@ def needed_daemons(router):
         daemons.append("isisd")
     if router.get("ldp"):
         daemons.append("ldpd")
+    if any(n.get("bfd") for n in router.get("bgp", {}).get("neighbors", [])):
+        daemons.append("bfdd")
     return daemons
 
 
@@ -56,6 +58,9 @@ def router_exec(router):
     # Drop containerlab's management default route so a missing route fails
     # visibly instead of leaking traffic out of the management network.
     cmds = ["ip route del default"]
+    for ifname, t in router.get("tunnels", {}).items():
+        cmds.append(f"ip tunnel add {ifname} mode {t['mode']} local {t['local']} remote {t['remote']} ttl 64")
+        cmds.append(f"ip link set {ifname} up")
     for ifname in router["interfaces"]:
         if "." in ifname:  # VLAN sub-interface, e.g. eth2.10
             parent, vid = ifname.split(".")

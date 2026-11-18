@@ -48,6 +48,9 @@ route-map {{ rm }} permit 10
 {% if m.get('match_prefix_list') %}
  match ip address prefix-list {{ m.match_prefix_list }}
 {% endif %}
+{% if m.get('set_local_pref') is not none %}
+ set local-preference {{ m.set_local_pref }}
+{% endif %}
 exit
 {% endfor %}
 !
@@ -96,6 +99,9 @@ router bgp {{ r.bgp.asn }}
  neighbor {{ n.ip }} description {{ n.desc }}
 {% if n.get('update_source') %}
  neighbor {{ n.ip }} update-source {{ n.update_source }}
+{% endif %}
+{% if n.get('bfd') %}
+ neighbor {{ n.ip }} bfd
 {% endif %}
 {% endfor %}
  !
