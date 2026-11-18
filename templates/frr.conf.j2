@@ -94,6 +94,9 @@ router bgp {{ r.bgp.asn }}
 {% for n in r.bgp.neighbors %}
  neighbor {{ n.ip }} remote-as {{ n.asn }}
  neighbor {{ n.ip }} description {{ n.desc }}
+{% if n.get('update_source') %}
+ neighbor {{ n.ip }} update-source {{ n.update_source }}
+{% endif %}
 {% endfor %}
  !
  address-family ipv4 unicast
@@ -101,8 +104,15 @@ router bgp {{ r.bgp.asn }}
   network {{ net }}
 {% endfor %}
 {% for n in r.bgp.neighbors %}
+{% if n.get('rm_in') %}
   neighbor {{ n.ip }} route-map {{ n.rm_in }} in
+{% endif %}
+{% if n.get('rm_out') %}
   neighbor {{ n.ip }} route-map {{ n.rm_out }} out
+{% endif %}
+{% if n.get('next_hop_self') %}
+  neighbor {{ n.ip }} next-hop-self
+{% endif %}
 {% if n.get('soft_reconfig') %}
   neighbor {{ n.ip }} soft-reconfiguration inbound
 {% endif %}

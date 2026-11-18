@@ -1,4 +1,4 @@
-# Whole network: Site A (multi-area OSPF) + emulated ISP (eBGP).
+# Whole network: Site A, emulated ISP, IS-IS/MPLS provider backbone, Site B.
 lab_name: netlab
 router_image: netlab/frr:10.6.2
 host_image: netlab/host:latest
@@ -14,36 +14,45 @@ bridges:
       "dns-a:eth1": {access: 20}
 
 routers:
-  # ---------------- Site A (AS 65001) ----------------
-  a-edge:                    # ASBR: OSPF inside, eBGP to the ISP
+  # ---------------- Site A (AS 65001, aggregate 10.0.0.0/12) ----------------
+  a-edge:                    # ASBR: OSPF inside; eBGP to ISP and to backbone
     router_id: 10.255.0.1
     loopback_area: 0
     interfaces:
       eth1: {ip: 10.0.0.1/24, area: 0, priority: 1}
-      eth2: {ip: 198.51.100.2/30}           # to ISP (no OSPF)
+      eth2: {ip: 198.51.100.2/30}           # to ISP
+      eth3: {ip: 10.100.101.2/30}           # to backbone PE p1
     static_routes:
-      - 192.0.2.0/24 blackhole              # anchor for the BGP announcement
-    ospf_default_originate: true            # ASBR: share the BGP default via OSPF
+      - 192.0.2.0/24 blackhole              # public block, announced to ISP
+      - 10.0.0.0/12 blackhole               # site aggregate, announced to backbone
+    ospf_default_originate: true            # share the ISP default inside Site A
     exec:                                   # NAT: private Site A -> public 192.0.2.1
       - ip addr add 192.0.2.1/32 dev lo
       - iptables -t nat -A POSTROUTING -o eth2 -s 10.0.0.0/8 -j SNAT --to-source 192.0.2.1
     prefix_lists:
       FROM-ISP:
-        - deny 10.0.0.0/8 le 32             # private space
+        - deny 10.0.0.0/8 le 32
         - deny 172.16.0.0/12 le 32
         - deny 192.168.0.0/16 le 32
         - deny 192.0.2.0/24 le 32           # our own block coming back
-        - permit 0.0.0.0/0 le 24            # default + public prefixes
+        - permit 0.0.0.0/0 le 24
       TO-ISP:
-        - permit 192.0.2.0/24               # announce only our public block
+        - permit 192.0.2.0/24
+      FROM-BB:
+        - permit 10.16.0.0/12               # accept only Site B from the backbone
+      TO-BB:
+        - permit 10.0.0.0/12                # announce only Site A to the backbone
     route_maps:
       ISP-IN: {match_prefix_list: FROM-ISP}
       ISP-OUT: {match_prefix_list: TO-ISP}
+      BB-IN: {match_prefix_list: FROM-BB}
+      BB-OUT: {match_prefix_list: TO-BB}
     bgp:
       asn: 65001
-      networks: [192.0.2.0/24]
+      networks: [192.0.2.0/24, 10.0.0.0/12]
       neighbors:
         - {ip: 198.51.100.1, asn: 65000, desc: isp, rm_in: ISP-IN, rm_out: ISP-OUT, soft_reconfig: true}
+        - {ip: 10.100.101.1, asn: 65100, desc: backbone-p1, rm_in: BB-IN, rm_out: BB-OUT}
 
   a-core1:
     router_id: 10.255.0.2
@@ -87,6 +96,7 @@ routers:
     interfaces:
       eth1: {ip: 198.51.100.1/30}           # to a-edge
       eth2: {ip: 203.0.113.1/24}            # "internet" segment
+      eth3: {ip: 198.51.100.5/30}           # to b-edge
     static_routes:                          # bogons a sloppy ISP might leak
       - 10.1.0.0/16 blackhole
       - 192.168.0.0/16 blackhole
@@ -97,17 +107,30 @@ routers:
       networks: [203.0.113.0/24, 10.1.0.0/16, 192.168.0.0/16]
       neighbors:
         - {ip: 198.51.100.2, asn: 65001, desc: site-a, rm_in: ALLOW-ALL, rm_out: ALLOW-ALL, default_originate: true}
+        - {ip: 198.51.100.6, asn: 65002, desc: site-b, rm_in: ALLOW-ALL, rm_out: ALLOW-ALL, default_originate: true}
 
-  # ---------------- Provider backbone (IS-IS + MPLS/LDP) ----------------
-  p1:
+  # ---------------- Provider backbone (AS 65100, IS-IS + MPLS/LDP) ----------------
+  p1:                        # PE: customer Site A
     router_id: 10.100.0.1
     isis: {net: 49.0001.0101.0000.0001.00}
     ldp: true
     interfaces:
       eth1: {ip: 10.100.12.1/30, isis_metric: 10}    # to p2
       eth2: {ip: 10.100.13.1/30, isis_metric: 100}   # to p3 (backup)
+      eth3: {ip: 10.100.101.1/30}                    # to a-edge
+    prefix_lists:
+      CUST-A:
+        - permit 10.0.0.0/12
+    route_maps:
+      CUST-A-IN: {match_prefix_list: CUST-A}
+      ALLOW-ALL: {}
+    bgp:
+      asn: 65100
+      neighbors:
+        - {ip: 10.100.101.2, asn: 65001, desc: site-a, rm_in: CUST-A-IN, rm_out: ALLOW-ALL}
+        - {ip: 10.100.0.3, asn: 65100, desc: pe-p3, update_source: lo, next_hop_self: true}
 
-  p2:
+  p2:                        # P: label switching only, no BGP
     router_id: 10.100.0.2
     isis: {net: 49.0001.0101.0000.0002.00}
     ldp: true
@@ -115,13 +138,72 @@ routers:
       eth1: {ip: 10.100.12.2/30, isis_metric: 10}    # to p1
       eth2: {ip: 10.100.23.1/30, isis_metric: 10}    # to p3
 
-  p3:
+  p3:                        # PE: customer Site B
     router_id: 10.100.0.3
     isis: {net: 49.0001.0101.0000.0003.00}
     ldp: true
     interfaces:
       eth1: {ip: 10.100.23.2/30, isis_metric: 10}    # to p2
       eth2: {ip: 10.100.13.2/30, isis_metric: 100}   # to p1 (backup)
+      eth3: {ip: 10.100.102.1/30}                    # to b-edge
+    prefix_lists:
+      CUST-B:
+        - permit 10.16.0.0/12
+    route_maps:
+      CUST-B-IN: {match_prefix_list: CUST-B}
+      ALLOW-ALL: {}
+    bgp:
+      asn: 65100
+      neighbors:
+        - {ip: 10.100.102.2, asn: 65002, desc: site-b, rm_in: CUST-B-IN, rm_out: ALLOW-ALL}
+        - {ip: 10.100.0.1, asn: 65100, desc: pe-p1, update_source: lo, next_hop_self: true}
+
+  # ---------------- Site B (AS 65002, aggregate 10.16.0.0/12) ----------------
+  b-edge:
+    router_id: 10.16.255.1
+    loopback_area: 0
+    interfaces:
+      eth1: {ip: 10.16.0.1/30, area: 0, p2p: true}   # to b-r1
+      eth2: {ip: 10.100.102.2/30}                    # to backbone PE p3
+      eth3: {ip: 198.51.100.6/30}                    # to ISP
+    static_routes:
+      - 198.51.100.128/25 blackhole                  # public block, announced to ISP
+      - 10.16.0.0/12 blackhole                       # site aggregate, announced to backbone
+    ospf_default_originate: true
+    exec:
+      - ip addr add 198.51.100.129/32 dev lo
+      - iptables -t nat -A POSTROUTING -o eth3 -s 10.0.0.0/8 -j SNAT --to-source 198.51.100.129
+    prefix_lists:
+      FROM-ISP:
+        - deny 10.0.0.0/8 le 32
+        - deny 172.16.0.0/12 le 32
+        - deny 192.168.0.0/16 le 32
+        - deny 198.51.100.128/25 le 32               # our own block coming back
+        - permit 0.0.0.0/0 le 24
+      TO-ISP:
+        - permit 198.51.100.128/25
+      FROM-BB:
+        - permit 10.0.0.0/12                         # accept only Site A from the backbone
+      TO-BB:
+        - permit 10.16.0.0/12                        # announce only Site B to the backbone
+    route_maps:
+      ISP-IN: {match_prefix_list: FROM-ISP}
+      ISP-OUT: {match_prefix_list: TO-ISP}
+      BB-IN: {match_prefix_list: FROM-BB}
+      BB-OUT: {match_prefix_list: TO-BB}
+    bgp:
+      asn: 65002
+      networks: [198.51.100.128/25, 10.16.0.0/12]
+      neighbors:
+        - {ip: 198.51.100.5, asn: 65000, desc: isp, rm_in: ISP-IN, rm_out: ISP-OUT, soft_reconfig: true}
+        - {ip: 10.100.102.1, asn: 65100, desc: backbone-p3, rm_in: BB-IN, rm_out: BB-OUT}
+
+  b-r1:
+    router_id: 10.16.255.2
+    loopback_area: 0
+    interfaces:
+      eth1: {ip: 10.16.0.2/30, area: 0, p2p: true}   # to b-edge
+      eth2: {ip: 10.16.10.1/24, area: 0, passive: true}
 
 hosts:
   h1: {dhcp: true}
@@ -136,8 +218,10 @@ hosts:
         - {tag: vlan10, start: 10.1.10.100, end: 10.1.10.199, netmask: 255.255.255.0, gateway: 10.1.10.1}
         - {tag: vlan20, start: 10.1.20.100, end: 10.1.20.199, netmask: 255.255.255.0, gateway: 10.1.20.1}
   inet: {ip: 203.0.113.10/24, gateway: 203.0.113.1}
+  hb1: {ip: 10.16.10.10/24, gateway: 10.16.10.1}
 
 links:
+  # Site A
   - ["a-edge:eth1", "br-a0"]
   - ["a-core1:eth1", "br-a0"]
   - ["a-core2:eth1", "br-a0"]
@@ -148,8 +232,16 @@ links:
   - ["h2:eth1", "br-a1"]
   - ["dns-a:eth1", "br-a1"]
   - ["a-acc2:eth2", "h3:eth1"]
+  # ISP
   - ["a-edge:eth2", "isp:eth1"]
   - ["isp:eth2", "inet:eth1"]
+  - ["b-edge:eth3", "isp:eth3"]
+  # Backbone
   - ["p1:eth1", "p2:eth1"]
   - ["p2:eth2", "p3:eth1"]
   - ["p1:eth2", "p3:eth2"]
+  - ["a-edge:eth3", "p1:eth3"]
+  - ["p3:eth3", "b-edge:eth2"]
+  # Site B
+  - ["b-edge:eth1", "b-r1:eth1"]
+  - ["b-r1:eth2", "hb1:eth1"]
