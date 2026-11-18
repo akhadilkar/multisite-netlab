@@ -45,6 +45,9 @@ exit
 {% if ospf %}
 router ospf
  ospf router-id {{ r.router_id }}
+{% if r.get("ospf_default_originate") %}
+ default-information originate
+{% endif %}
 {% for rg in r.get('area_ranges', []) %}
  area {{ rg.area }} range {{ rg.prefix }}
 {% endfor %}

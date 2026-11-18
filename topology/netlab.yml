@@ -23,6 +23,10 @@ routers:
       eth2: {ip: 198.51.100.2/30}           # to ISP (no OSPF)
     static_routes:
       - 192.0.2.0/24 blackhole              # anchor for the BGP announcement
+    ospf_default_originate: true            # ASBR: share the BGP default via OSPF
+    exec:                                   # NAT: private Site A -> public 192.0.2.1
+      - ip addr add 192.0.2.1/32 dev lo
+      - iptables -t nat -A POSTROUTING -o eth2 -s 10.0.0.0/8 -j SNAT --to-source 192.0.2.1
     prefix_lists:
       FROM-ISP:
         - deny 10.0.0.0/8 le 32             # private space
