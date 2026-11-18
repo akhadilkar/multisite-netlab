@@ -26,6 +26,10 @@ def needed_daemons(router):
         daemons.append("ospfd")
     if router.get("bgp"):
         daemons.append("bgpd")
+    if router.get("isis"):
+        daemons.append("isisd")
+    if router.get("ldp"):
+        daemons.append("ldpd")
     return daemons
 
 
@@ -57,6 +61,12 @@ def router_exec(router):
             parent, vid = ifname.split(".")
             cmds.append(f"ip link add link {parent} name {ifname} type vlan id {vid}")
             cmds.append(f"ip link set {ifname} up")
+    if router.get("ldp"):
+        # Enable kernel MPLS forwarding inside this router's network namespace.
+        cmds.append("sysctl -w net.mpls.platform_labels=1048575")
+        for ifname, i in router["interfaces"].items():
+            if i.get("isis_metric") is not None:
+                cmds.append(f"sysctl -w net.mpls.conf.{ifname}.input=1")
     cmds += router.get("exec", [])
     return cmds
 

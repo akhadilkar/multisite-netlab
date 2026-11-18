@@ -98,6 +98,31 @@ routers:
       neighbors:
         - {ip: 198.51.100.2, asn: 65001, desc: site-a, rm_in: ALLOW-ALL, rm_out: ALLOW-ALL, default_originate: true}
 
+  # ---------------- Provider backbone (IS-IS + MPLS/LDP) ----------------
+  p1:
+    router_id: 10.100.0.1
+    isis: {net: 49.0001.0101.0000.0001.00}
+    ldp: true
+    interfaces:
+      eth1: {ip: 10.100.12.1/30, isis_metric: 10}    # to p2
+      eth2: {ip: 10.100.13.1/30, isis_metric: 100}   # to p3 (backup)
+
+  p2:
+    router_id: 10.100.0.2
+    isis: {net: 49.0001.0101.0000.0002.00}
+    ldp: true
+    interfaces:
+      eth1: {ip: 10.100.12.2/30, isis_metric: 10}    # to p1
+      eth2: {ip: 10.100.23.1/30, isis_metric: 10}    # to p3
+
+  p3:
+    router_id: 10.100.0.3
+    isis: {net: 49.0001.0101.0000.0003.00}
+    ldp: true
+    interfaces:
+      eth1: {ip: 10.100.23.2/30, isis_metric: 10}    # to p2
+      eth2: {ip: 10.100.13.2/30, isis_metric: 100}   # to p1 (backup)
+
 hosts:
   h1: {dhcp: true}
   h2: {dhcp: true}
@@ -125,3 +150,6 @@ links:
   - ["a-acc2:eth2", "h3:eth1"]
   - ["a-edge:eth2", "isp:eth1"]
   - ["isp:eth2", "inet:eth1"]
+  - ["p1:eth1", "p2:eth1"]
+  - ["p2:eth2", "p3:eth1"]
+  - ["p1:eth2", "p3:eth2"]

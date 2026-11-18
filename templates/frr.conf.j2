@@ -8,6 +8,10 @@ interface lo
 {% if ospf %}
  ip ospf area {{ r.loopback_area }}
 {% endif %}
+{% if r.get('isis') %}
+ ip router isis core
+ isis passive
+{% endif %}
 !
 {% for ifname, i in r.interfaces.items() %}
 interface {{ ifname }}
@@ -23,6 +27,11 @@ interface {{ ifname }}
 {% if i.get('priority') is not none %}
  ip ospf priority {{ i.priority }}
 {% endif %}
+{% endif %}
+{% if i.get('isis_metric') is not none %}
+ ip router isis core
+ isis network point-to-point
+ isis metric {{ i.isis_metric }}
 {% endif %}
 !
 {% endfor %}
@@ -51,6 +60,31 @@ router ospf
 {% for rg in r.get('area_ranges', []) %}
  area {{ rg.area }} range {{ rg.prefix }}
 {% endfor %}
+exit
+!
+{% endif %}
+{% if r.get('isis') %}
+router isis core
+ net {{ r.isis.net }}
+ is-type level-2-only
+ metric-style wide
+ log-adjacency-changes
+exit
+!
+{% endif %}
+{% if r.get('ldp') %}
+mpls ldp
+ router-id {{ r.router_id }}
+ !
+ address-family ipv4
+  discovery transport-address {{ r.router_id }}
+{% for ifname, i in r.interfaces.items() if i.get('isis_metric') is not none %}
+  !
+  interface {{ ifname }}
+  exit
+{% endfor %}
+ exit-address-family
+ !
 exit
 !
 {% endif %}
