@@ -1,11 +1,11 @@
-# Site A: multi-area OSPF, VLANs, DHCP relay, DNS. Single source of truth.
-lab_name: site-a
+# Whole network: Site A (multi-area OSPF) + emulated ISP (eBGP).
+lab_name: netlab
 router_image: netlab/frr:10.6.2
 host_image: netlab/host:latest
 
 bridges:
-  br-a0: {}                  # area 0 shared segment (DR/BDR election)
-  br-a1:                     # VLAN-aware access switch behind a-acc1
+  br-a0: {}                  # Site A area 0 shared segment (DR/BDR election)
+  br-a1:                     # Site A VLAN-aware access switch behind a-acc1
     vlan_filtering: true
     ports:
       "a-acc1:eth2": {trunk: [10, 20]}
@@ -14,11 +14,32 @@ bridges:
       "dns-a:eth1": {access: 20}
 
 routers:
-  a-edge:
+  # ---------------- Site A (AS 65001) ----------------
+  a-edge:                    # ASBR: OSPF inside, eBGP to the ISP
     router_id: 10.255.0.1
     loopback_area: 0
     interfaces:
       eth1: {ip: 10.0.0.1/24, area: 0, priority: 1}
+      eth2: {ip: 198.51.100.2/30}           # to ISP (no OSPF)
+    static_routes:
+      - 192.0.2.0/24 blackhole              # anchor for the BGP announcement
+    prefix_lists:
+      FROM-ISP:
+        - deny 10.0.0.0/8 le 32             # private space
+        - deny 172.16.0.0/12 le 32
+        - deny 192.168.0.0/16 le 32
+        - deny 192.0.2.0/24 le 32           # our own block coming back
+        - permit 0.0.0.0/0 le 24            # default + public prefixes
+      TO-ISP:
+        - permit 192.0.2.0/24               # announce only our public block
+    route_maps:
+      ISP-IN: {match_prefix_list: FROM-ISP}
+      ISP-OUT: {match_prefix_list: TO-ISP}
+    bgp:
+      asn: 65001
+      networks: [192.0.2.0/24]
+      neighbors:
+        - {ip: 198.51.100.1, asn: 65000, desc: isp, rm_in: ISP-IN, rm_out: ISP-OUT, soft_reconfig: true}
 
   a-core1:
     router_id: 10.255.0.2
@@ -56,6 +77,23 @@ routers:
       eth1: {ip: 10.2.0.2/30, area: 2, p2p: true}
       eth2: {ip: 10.2.30.1/24, area: 2, passive: true}
 
+  # ---------------- ISP (AS 65000) ----------------
+  isp:
+    router_id: 100.64.255.1
+    interfaces:
+      eth1: {ip: 198.51.100.1/30}           # to a-edge
+      eth2: {ip: 203.0.113.1/24}            # "internet" segment
+    static_routes:                          # bogons a sloppy ISP might leak
+      - 10.1.0.0/16 blackhole
+      - 192.168.0.0/16 blackhole
+    route_maps:
+      ALLOW-ALL: {}
+    bgp:
+      asn: 65000
+      networks: [203.0.113.0/24, 10.1.0.0/16, 192.168.0.0/16]
+      neighbors:
+        - {ip: 198.51.100.2, asn: 65001, desc: site-a, rm_in: ALLOW-ALL, rm_out: ALLOW-ALL, default_originate: true}
+
 hosts:
   h1: {dhcp: true}
   h2: {dhcp: true}
@@ -68,6 +106,7 @@ hosts:
       pools:
         - {tag: vlan10, start: 10.1.10.100, end: 10.1.10.199, netmask: 255.255.255.0, gateway: 10.1.10.1}
         - {tag: vlan20, start: 10.1.20.100, end: 10.1.20.199, netmask: 255.255.255.0, gateway: 10.1.20.1}
+  inet: {ip: 203.0.113.10/24, gateway: 203.0.113.1}
 
 links:
   - ["a-edge:eth1", "br-a0"]
@@ -80,3 +119,5 @@ links:
   - ["h2:eth1", "br-a1"]
   - ["dns-a:eth1", "br-a1"]
   - ["a-acc2:eth2", "h3:eth1"]
+  - ["a-edge:eth2", "isp:eth1"]
+  - ["isp:eth2", "inet:eth1"]

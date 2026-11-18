@@ -2,13 +2,17 @@ frr defaults traditional
 hostname {{ name }}
 service integrated-vtysh-config
 !
+{% set ospf = r.get('loopback_area') is not none %}
 interface lo
  ip address {{ r.router_id }}/32
+{% if ospf %}
  ip ospf area {{ r.loopback_area }}
+{% endif %}
 !
 {% for ifname, i in r.interfaces.items() %}
 interface {{ ifname }}
  ip address {{ i.ip }}
+{% if i.get('area') is not none %}
  ip ospf area {{ i.area }}
 {% if i.get('p2p') %}
  ip ospf network point-to-point
@@ -19,11 +23,57 @@ interface {{ ifname }}
 {% if i.get('priority') is not none %}
  ip ospf priority {{ i.priority }}
 {% endif %}
+{% endif %}
 !
 {% endfor %}
+{% for s in r.get('static_routes', []) %}
+ip route {{ s }}
+{% endfor %}
+{% for pl, entries in r.get('prefix_lists', {}).items() %}
+{% for e in entries %}
+ip prefix-list {{ pl }} seq {{ loop.index * 10 }} {{ e }}
+{% endfor %}
+{% endfor %}
+{% for rm, m in r.get('route_maps', {}).items() %}
+route-map {{ rm }} permit 10
+{% if m.get('match_prefix_list') %}
+ match ip address prefix-list {{ m.match_prefix_list }}
+{% endif %}
+exit
+{% endfor %}
+!
+{% if ospf %}
 router ospf
  ospf router-id {{ r.router_id }}
 {% for rg in r.get('area_ranges', []) %}
  area {{ rg.area }} range {{ rg.prefix }}
 {% endfor %}
+exit
 !
+{% endif %}
+{% if r.get('bgp') %}
+router bgp {{ r.bgp.asn }}
+ bgp router-id {{ r.router_id }}
+{% for n in r.bgp.neighbors %}
+ neighbor {{ n.ip }} remote-as {{ n.asn }}
+ neighbor {{ n.ip }} description {{ n.desc }}
+{% endfor %}
+ !
+ address-family ipv4 unicast
+{% for net in r.bgp.get('networks', []) %}
+  network {{ net }}
+{% endfor %}
+{% for n in r.bgp.neighbors %}
+  neighbor {{ n.ip }} route-map {{ n.rm_in }} in
+  neighbor {{ n.ip }} route-map {{ n.rm_out }} out
+{% if n.get('soft_reconfig') %}
+  neighbor {{ n.ip }} soft-reconfiguration inbound
+{% endif %}
+{% if n.get('default_originate') %}
+  neighbor {{ n.ip }} default-originate
+{% endif %}
+{% endfor %}
+ exit-address-family
+exit
+!
+{% endif %}
