@@ -2,3 +2,5 @@ clab-*/
 .*.clab.yml.bak
 .venv/
 build/
+faults/active.json
+faults/log.jsonl

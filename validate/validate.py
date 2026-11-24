@@ -223,7 +223,7 @@ def probe_jobs(topo, expect, addrs, cats):
             if dst:
                 jobs[("ping", idx)] = (p["from"], f"ping -c 3 -i 0.2 -W 1 {dst}")
                 if p.get("mtu"):
-                    jobs[("pmtu", idx)] = (p["from"], f"ping -c 1 -W 1 -M do -s {p['mtu'] - 28} {dst}")
+                    jobs[("pmtu", idx)] = (p["from"], f"ping -c 3 -i 0.2 -W 1 -M do -s {p['mtu'] - 28} {dst} 2>&1")
     if "dns" in cats:
         for idx, d in enumerate(expect.get("dns", [])):
             jobs[("dns", idx)] = (d["from"], f"dig +short +time=1 +tries=1 @{d['server']} {d['name']}")
@@ -375,9 +375,16 @@ def check_paths(topo, expect, data, rep):
         detail = f"{hops} router hops, {len(ttls)}/3 replies, max {max(rtts, default=0):.1f} ms"
         rep.add("paths", src, f"reach {dst}", not problems, "; ".join(problems + [detail]))
         if ("pmtu", idx) in data:
-            rc, out = data[("pmtu", idx)]
-            rep.add("paths", src, f"{p['mtu']}-byte packets to {dst} with DF set", rc == 0,
-                    "pass" if rc == 0 else "too big for the path")
+            out = data[("pmtu", idx)][1]
+            replies = len(re.findall(r"ttl=\d+", out))
+            mtu = re.search(r"mtu\s*=\s*(\d+)", out)
+            if replies:
+                detail = f"pass ({replies}/3 replies)"
+            elif mtu:
+                detail = f"too big for the path (path MTU {mtu.group(1)})"
+            else:
+                detail = "no reply at all (loss or outage, not proven to be MTU)"
+            rep.add("paths", src, f"{p['mtu']}-byte packets to {dst} with DF set", bool(replies), detail)
 
 
 def check_dns(expect, data, rep):
