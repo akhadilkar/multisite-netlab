@@ -1,0 +1,43 @@
+# What the network should DO, checked by validate/validate.py.
+# What the network IS (routers, links, which adjacencies must exist) comes from
+# topology/netlab.yml; this file adds behaviour the topology alone can't express.
+
+max_rtt_ms: 20          # any lab path slower than this counts as degraded
+
+routes:
+  # every internal router learns the default route through OSPF from its site's ASBR
+  - {node: a-acc1, prefix: default, proto: ospf}
+  - {node: a-acc2, prefix: default, proto: ospf}
+  - {node: b-r1,   prefix: default, proto: ospf}
+  # the site edges learn it from the ISP through BGP
+  - {node: a-edge, prefix: default, proto: bgp}
+  - {node: b-edge, prefix: default, proto: bgp}
+  # inter-site traffic prefers the MPLS backbone over the backup tunnels
+  - {node: a-edge, prefix: 10.16.0.0/12, proto: bgp, via: 10.100.101.1}
+  - {node: b-edge, prefix: 10.0.0.0/12,  proto: bgp, via: 10.100.102.1}
+  # the PEs carry customer traffic over MPLS labels
+  - {node: p1, prefix: 10.16.0.0/12, proto: bgp, encap: mpls}
+  - {node: p3, prefix: 10.0.0.0/12,  proto: bgp, encap: mpls}
+  # BGP-free core: p2 has no route to either site
+  - {node: p2, prefix: 10.0.0.0/12,  unreachable: true}
+  - {node: p2, prefix: 10.16.0.0/12, unreachable: true}
+  # inbound prefix filters dropped the ISP's leaked bogons
+  - {node: a-edge, prefix: 10.1.0.0/16,    absent: true}
+  - {node: a-edge, prefix: 192.168.0.0/16, absent: true}
+  # outbound filters: the ISP learns only the sites' public blocks
+  - {node: isp, prefix: 192.0.2.0/24,      proto: bgp}
+  - {node: isp, prefix: 198.51.100.128/25, proto: bgp}
+  - {node: isp, prefix: 10.0.0.0/12,       absent: true}
+
+paths:
+  # ttl = 64 minus the routers crossed, so a different ttl means a different path
+  - {from: h1,  to: dns-a, ttl: 63}             # VLAN 10 -> VLAN 20 (router-on-a-stick)
+  - {from: h3,  to: h1,    ttl: 60}             # area 2 -> area 1
+  - {from: h1,  to: inet,  ttl: 60, mtu: 1500}  # Site A -> internet through NAT
+  - {from: hb1, to: inet,  ttl: 61}             # Site B -> internet through NAT
+  - {from: h1,  to: hb1,   ttl: 56, mtu: 1500}  # Site A -> Site B over the MPLS backbone
+  - {from: h3,  to: hb1,   ttl: 56}
+
+dns:
+  - {from: h1, server: 10.1.20.10, name: h2.site-a.lab,     in: 10.1.20.0/24}   # DHCP-registered name
+  - {from: h3, server: 10.1.20.10, name: a-edge.site-a.lab, in: 10.255.0.1/32}  # across areas

@@ -10,7 +10,7 @@ print(" ".join(n for n, r in t["routers"].items() if r.get("loopback_area") is n
 
 bad=0
 for i in $(seq 1 "$runs"); do
-  ./deploy.sh "$topo" > /tmp/ospf-stability-deploy.log 2>&1 \
+  VALIDATE=0 ./deploy.sh "$topo" > /tmp/ospf-stability-deploy.log 2>&1 \
     || { echo "run $i: deploy failed (see /tmp/ospf-stability-deploy.log)"; exit 1; }
   sleep 60
   crashed=""
