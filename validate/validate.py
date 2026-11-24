@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from generate import needed_daemons  # noqa: E402  same daemon rules as the generator
 
-CATEGORIES = ["daemons", "links", "ospf", "isis", "ldp", "bgp", "bfd", "routes", "paths", "dns"]
+CATEGORIES = ["daemons", "links", "ospf", "isis", "ldp", "core", "bgp", "bfd", "routes", "paths", "dns"]
 ALWAYS_ON = ["zebra", "mgmtd", "staticd"]
 IPV4 = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
 INITIAL_TTL = 64  # Linux default; every node in the lab runs Linux
@@ -202,6 +202,13 @@ def state_jobs(topo, expect, cats):
             for n, i in members:
                 if topo.ospf_if(n, i):
                     jobs[(n, "ospf_if", i)] = (n, f'vtysh -c "show ip ospf interface {i}"')
+    if "core" in cats:  # traffic between backbone loopbacks: exercises the MPLS label tables
+        core = [n for n, r in topo.routers.items() if r.get("ldp")]
+        for a in core:
+            for b in core:
+                if a != b:
+                    jobs[("core", a, b)] = (a, f"ping -c 2 -W 1 -I {topo.routers[a]['router_id']} "
+                                               f"{topo.routers[b]['router_id']}")
     for name in list(topo.routers) + list(topo.hosts):  # links and paths both need this
         jobs[(name, "addr")] = (name, "ip -j addr show")
     if "routes" in cats:
@@ -311,6 +318,14 @@ def check_ldp(topo, data, rep):
             rep.add("ldp", node, f"session with {peer}", state == "OPERATIONAL", state or "session missing")
 
 
+def check_core(topo, data, rep):
+    for key, (_, out) in sorted((k, v) for k, v in data.items() if k[0] == "core"):
+        _, a, b = key
+        replies = len(re.findall(r"ttl=\d+", out))
+        rep.add("core", a, f"loopback reaches {b} ({topo.routers[b]['router_id']})", replies > 0,
+                f"{replies}/2 replies")
+
+
 def check_bgp(topo, data, rep):
     for name, r in topo.routers.items():
         if not r.get("bgp"):
@@ -412,6 +427,8 @@ def validate_once(topo, expect, cats):
         check_isis(topo, data, rep)
     if "ldp" in cats:
         check_ldp(topo, data, rep)
+    if "core" in cats:
+        check_core(topo, data, rep)
     if "bgp" in cats:
         check_bgp(topo, data, rep)
     if "bfd" in cats:
