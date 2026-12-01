@@ -4,3 +4,4 @@ clab-*/
 build/
 faults/active.json
 faults/log.jsonl
+__pycache__/
