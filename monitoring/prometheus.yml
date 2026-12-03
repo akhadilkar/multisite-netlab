@@ -1,0 +1,16 @@
+# Prometheus scrapes two kinds of targets on the lab's management network:
+#   - the lab exporter (runs on the VM itself): validation results, BGP, OSPF, interface counters
+#   - the Go probes inside h1 and hb1: inter-site and internet RTT and loss
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: netlab-exporter
+    static_configs:
+      - targets: ["host.docker.internal:9200"]
+
+  - job_name: netlab-probe
+    scrape_interval: 5s
+    static_configs:
+      - targets: ["h1:9101", "hb1:9101"]

@@ -18,6 +18,9 @@ for attempt in 1 2 3; do
   echo ">>> validating (waits up to 180 s for the protocols to converge)"
   rc=0
   python3 validate/validate.py "$topo" --wait 180 || rc=$?
+  if [ "$rc" -eq 0 ] && docker ps --format '{{.Names}}' | grep -qx netlab-prometheus; then
+    bash monitoring/probes.sh || echo ">>> warning: could not restart the monitoring probes"
+  fi
   [ "$rc" -ne 2 ] && exit "$rc"
   echo ">>> deploy $attempt of 3: a routing daemon crashed; redeploying"
 done

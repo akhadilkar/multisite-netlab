@@ -5,3 +5,6 @@ build/
 faults/active.json
 faults/log.jsonl
 __pycache__/
+monitoring/.exporter.pid
+monitoring/exporter.log
+monitoring/probe/netlab-probe
