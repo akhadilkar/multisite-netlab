@@ -11,9 +11,12 @@ It never reads the fault injector's log. Its inputs are the design intent
 
 Usage:
   python3 diagnose/diagnose.py [topology/netlab.yml] [--json] [--save FILE]
+  python3 diagnose/diagnose.py --replay BUNDLE     re-run the rules on a saved evidence bundle, offline
 """
 import argparse
+import copy
 import ipaddress
+import itertools
 import json
 import re
 import sys
@@ -93,6 +96,31 @@ def probe_pairs(topo):
                     pairs.append({"from": n, "ifname": i, "to": h, "to_if": j, "ip": hip,
                                   "link": f"{n}:{i}<->{h}:{j}", "segment": seg})
     return pairs
+
+
+def align_probes(topo, raw):
+    """Return raw with its "probe|N" outputs renumbered to match probe_pairs(topo).
+
+    Bundles saved before the segment order was made deterministic (see troubleshooting log,
+    entry 17) may number the probes in a different order. Each output starts with
+    "PING <address>", so the order the bundle used is the one whose targets all match."""
+    targets = {}
+    for k, v in raw.items():
+        if k.startswith("probe|"):
+            m = re.search(r"PING (\S+)", v)
+            targets[int(k.split("|")[1])] = m.group(1) if m else None
+    current = probe_pairs(topo)
+    for order in itertools.permutations(topo.segments):
+        t = copy.copy(topo)
+        t.segments = {s: topo.segments[s] for s in order}
+        pairs = probe_pairs(t)
+        if len(pairs) == len(targets) and all(targets[i] in (None, p["ip"]) for i, p in enumerate(pairs)):
+            new_index = {p["link"]: i for i, p in enumerate(current)}
+            out = {k: v for k, v in raw.items() if not k.startswith("probe|")}
+            for i, p in enumerate(pairs):
+                out[f"probe|{new_index[p['link']]}"] = raw[f"probe|{i}"]
+            return out
+    raise ValueError("the bundle's probe outputs match no ordering of this topology's links")
 
 
 def collect_evidence(topo):
@@ -328,6 +356,24 @@ def diagnose(topo, expect):
     return result, raw
 
 
+def replay(topo, bundle):
+    """Run the six rules on a saved evidence bundle instead of the live lab (no lab needed).
+
+    The validator's symptoms are taken from the bundle as recorded; its daemon check is not
+    re-run, since that needs the live report."""
+    start = time.time()
+    raw = align_probes(topo, bundle["raw"])
+    data = {tuple(int(p) if p.isdigit() else p for p in k.split("|")): (None, v) for k, v in raw.items()}
+    cfgs = {n: parse_config(data[(n, "config")][1]) for n in topo.routers}
+    findings = []
+    for rule in RULES:
+        rule(topo, data, cfgs, findings)
+    symptoms = bundle["result"]["symptoms"]
+    verdict = "fault" if findings else ("unknown" if symptoms else "healthy")
+    return {"verdict": verdict, "diagnosis": findings[0] if findings else None,
+            "other_findings": findings[1:], "symptoms": symptoms, "elapsed_s": round(time.time() - start, 1)}
+
+
 def print_result(r):
     print(f"Symptoms: {len(r['symptoms'])} failing validator checks")
     for s in r["symptoms"][:12]:
@@ -354,9 +400,17 @@ def main():
     ap.add_argument("--expect", default=str(ROOT / "validate" / "expectations.yml"))
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
     ap.add_argument("--save", help="write the result plus every raw command output (the evidence bundle)")
+    ap.add_argument("--replay", metavar="BUNDLE", help="diagnose a saved evidence bundle instead of the live lab")
     args = ap.parse_args()
 
     topo = V.Topology(yaml.safe_load(Path(args.topology).read_text()))
+    if args.replay:
+        result = replay(topo, json.loads(Path(args.replay).read_text()))
+        if args.json:
+            print(json.dumps(result, indent=1))
+        else:
+            print_result(result)
+        return
     expect = yaml.safe_load(Path(args.expect).read_text()) or {}
     result, raw = diagnose(topo, expect)
     if args.save:

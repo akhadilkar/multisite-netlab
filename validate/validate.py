@@ -59,7 +59,7 @@ class Topology:
     def __init__(self, data):
         self.routers = data["routers"]
         self.hosts = data.get("hosts", {})
-        bridges = set(data.get("bridges", {}))
+        bridges = list(data.get("bridges", {}))         # YAML order: a set's order changes between runs
         self.p2p = []                                   # ((node, if), (node, if))
         self.segments = {b: [] for b in bridges}        # bridge -> [(node, if)]
         for a, b in data["links"]:

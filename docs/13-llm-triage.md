@@ -104,9 +104,22 @@ By fault type (5 incidents each; type and location correct):
 
 **The headline:** with the same prompt and the same evidence, the stronger model got 59 of 60 right
 and quoted the evidence word for word every time. The smaller model's misses were therefore mostly
-the model's limits, not missing evidence. Hydrogen's one miss was a 40% loss fault on a-acc1's
-access link (towards the hosts), which it placed on a-core1's link instead; Flash Lite missed the same
-incident.
+the model's limits, not missing evidence.
+
+**Hydrogen's one miss was my bug, not the model's.** In that incident (40% loss on a-acc1's link to the
+DNS server), the evidence text it received labelled the lossy probe as `a-edge:eth1 -> a-core1:eth1`, and
+it answered a-core1, quoting that line. The probe results had been read back under the wrong link names
+([log entry 17](troubleshooting-log.md#17-a-python-sets-order-mislabelled-a-link-probe)). After the fix I
+asked both models about that one incident again:
+
+| Model | Answer with corrected evidence | Quotes verified |
+|---|---|---|
+| Gemini 4 Hydrogen | link-loss @ a-acc1:eth2: **correct** | 5/5 |
+| Gemini 3.5 Flash Lite | ldp-disabled @ p1:eth3: still wrong (the LDP red herring below) | 2/2 |
+
+The tables above keep the numbers as originally measured. On correct evidence Hydrogen would be 60/60, but
+that is one re-asked incident, not a fresh run, so I report it as a note rather than as the result. No other
+incident had a faulty probe affected by the bug (checked by script).
 
 The incidents were captured on 24 November and 1 December 2026, after Gemini 4 Hydrogen's release
 (12 November), from my own private lab, so the model can't have seen them before.
@@ -161,11 +174,13 @@ Flash Lite scored 10/15 (67%) on the overlapping incidents and 31/45 (69%) on th
    printed waits; `score.py` stops without recording on failure and resumes later.
 3. **The dev/test seed overlap** described above: a mistake in how I set up the runs, caught when I wrote
    these docs. ([log entry 16](troubleshooting-log.md#16-the-dev-set-and-the-test-set-shared-seeds))
+4. **A bug in my evidence builder mislabelled one probe,** costing Hydrogen its only miss. Found by the
+   offline replay test. ([log entry 17](troubleshooting-log.md#17-a-python-sets-order-mislabelled-a-link-probe))
 
 ## Lessons
 
 - **The model made the difference.** With identical evidence and prompt, a strong model nearly matched the rules
-  (59/60 in about 6 s vs 60/60 in 5 s), with every quote verified; a small hosted model reached 68%, and
+  (59/60 in about 6 s vs 60/60 in 5 s, and its one miss came from my bug), with every quote verified; a small hosted model reached 68%, and
   an 8B model on my laptop 15% at about 4 minutes per answer. Running locally keeps data private, but for
   an 8,700-token prompt like this it needs far more than a laptop-sized model. The
   weaknesses I found in my prompt and YAML (label before reasoning, the implicit LDP rule) hurt the small

@@ -103,8 +103,9 @@ def build_evidence(raw, symptoms, topo, topo_text):
             out += [l for l in raw[f"{name}|config"].splitlines()
                     if l.strip() and l.strip() != "!" and not l.startswith(("frr version", "frr defaults"))]
     out += ["", "## Link probes: 20 pings across each cabled link"]
+    probes = D.align_probes(topo, raw)  # label each probe by its real target (troubleshooting log, entry 17)
     for idx, pr in enumerate(D.probe_pairs(topo)):
-        text = raw.get(f"probe|{idx}", "")
+        text = probes.get(f"probe|{idx}", "")
         replies = re.search(r"REPLIES (\d+)", text)
         rtt = re.search(r"min/avg/max = (\S+)", text)
         out.append(f"{pr['from']}:{pr['ifname']} -> {pr['to']}:{pr['to_if']} ({pr['ip']}): "

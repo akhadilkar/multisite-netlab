@@ -204,3 +204,27 @@ configuration file → generated output → running process → logs → packets
   10/15 on the overlapping incidents and 31/45 on the rest, so no sign of inflation.
 - **Fix for the future:** separate seed ranges per set, recorded next to each result.
 - **Lesson:** "independent test set" has to be checked, not assumed.
+
+## 17. A Python set's order mislabelled a link probe
+
+- **Symptom:** the first run of the new offline replay test reproduced 71 of 72 saved diagnoses. On the
+  72nd (`20261201-080904-link-loss`), the replay blamed `a-edge:eth1<->a-core1:eth1`, while the live run
+  had correctly blamed `a-acc1:eth2<->dns-a:eth1`. Repeated runs did not always agree.
+- **Evidence:** the saved output stored as "probe 13" begins `PING 10.1.20.10` (dns-a), but in the replaying
+  process probe 13 was the pair aimed at `10.0.0.2` (a-core1). With `PYTHONHASHSEED` fixed, some seeds
+  reproduced 72/72 and others 71/72.
+- **Root cause:** the topology model kept the shared segments (`br-a0`, `br-a1`) in a Python `set`. A
+  set's iteration order for strings changes from process to process (hash randomisation), so the
+  numbering of the link probes did too. Collecting and reading in one process (the live diagnoser) was
+  always consistent; reading a saved bundle in a *new* process (the replay, and the LLM evidence builder)
+  could attach each probe result to the wrong link.
+- **Impact:** checked by script across all 72 bundles: only this incident had a faulty probe at an
+  affected position. The live diagnoser's 60/60 is unaffected. Gemini 4 Hydrogen was shown the mislabelled
+  line, quoted it, and answered a-core1: its only miss. Re-asked with corrected evidence, it answered
+  correctly; Flash Lite was still wrong.
+- **Fix:** keep the segments in YAML order (a list), and realign old bundles by the `PING <address>` line
+  at the start of each probe's output. Regression tests check that the order is identical across
+  processes and that a scrambled bundle is realigned.
+- **Lesson:** anything saved by position needs a stable order. Never rely on the order of a `set`, and
+  store a key (here, the target address) next to the value when you can.
+

@@ -1,5 +1,8 @@
 # Multi-Site Routed Network with Automated Fault Diagnosis
 
+[![tests](https://github.com/akhadilkar/multisite-netlab/actions/workflows/tests.yml/badge.svg)](https://github.com/akhadilkar/multisite-netlab/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 I built a two-site company network with an ISP and an MPLS provider backbone, entirely in software on
 one laptop, generated from a single YAML file. Then I built the operations tooling around it: automated
 validation, a fault injector, a rule-based diagnoser, monitoring, and an LLM triage assistant, each
@@ -57,7 +60,8 @@ injecting and scoring dozens of faults unattended practical.
 | Fault injection | **12 fault types**, 163 possible targets, ground truth logged; smoke test 12/12 detected and recovered | [ch. 10](docs/10-fault-injection.md) |
 | Rule-based diagnoser | **60/60** randomised incidents correct (5 per fault type), **median 5.2 s** | [ch. 11](docs/11-diagnoser.md) |
 | Monitoring | Prometheus + Grafana (12 panels) + a Go UDP probe; latency and loss faults visible within seconds | [ch. 12](docs/12-monitoring.md) |
-| LLM triage | same 60 incidents, evidence only: **Gemini 4 Hydrogen 59/60 (98%)**, every quote verified, median 6.4 s, $2.10 in total; Gemini 3.5 Flash Lite 41/60 (68%), 95% of quotes verified; local qwen3:8b 3/20 (15%), stopped early: about 4 min per answer | [ch. 13](docs/13-llm-triage.md) |
+| Tests | offline replay of the diagnoser on all 72 saved incidents, plus regression and generator tests, run by GitHub Actions on every push | [ch. 11](docs/11-diagnoser.md#offline-replay-and-tests) |
+| LLM triage | same 60 incidents, evidence only: **Gemini 4 Hydrogen 59/60 (98%)**, every quote verified, median 6.4 s, $2.10 in total; its one miss came from a bug in my evidence builder, and it answered correctly once that was fixed; Gemini 3.5 Flash Lite 41/60 (68%), 95% of quotes verified; local qwen3:8b 3/20 (15%), stopped early: about 4 min per answer | [ch. 13](docs/13-llm-triage.md) |
 
 ![Grafana during a latency fault and then a loss fault](docs/img/dashboard-faults.png)
 
@@ -103,7 +107,7 @@ More in each chapter's "Design decisions" section.
 
 ## Challenges
 
-Every real problem is in the [troubleshooting log](docs/troubleshooting-log.md) (16 entries). The ones
+Every real problem is in the [troubleshooting log](docs/troubleshooting-log.md) (17 entries). The ones
 I learned most from:
 - **An intermittent FRR crash** on OSPF border routers, isolated with a controlled A/B test over 30
   deployments to area-range summarization (2/15 crashes with it, 0/15 without).
@@ -111,6 +115,9 @@ I learned most from:
 - **A stale MPLS label route** after a fault was reverted: every control-plane check passed while traffic
   looped, which led to a data-plane check of the backbone itself.
 - **A Grafana p95 of 240 ms for a 100 ms delay,** explained by histogram bucket edges.
+- **A bug that only a test could find:** a Python set's order changes between runs, so saved link-probe
+  results could be read back under the wrong link name. It caused the strongest LLM's only miss; the
+  offline replay test exposed it.
 - **My own evaluation mistake:** the dev and test incidents shared seeds. I measured its effect (none
   visible) and disclosed it.
 
@@ -120,14 +127,28 @@ I learned most from:
   the sessions.
 - One passing run proves nothing about an intermittent bug; measure a failure rate.
 - Define "correct" before scoring and don't change it after seeing the results.
+- Write the test that proves your headline number: mine found a bug the number was hiding.
 - With the same evidence and prompt, a strong LLM nearly matched my rules (59/60 vs 60/60), a small hosted
-  one reached 68% and an 8B model on my laptop 15%: the model, not the evidence, made the difference. Rules stay the first line for known
-  faults; an LLM is worth it where no rule exists, and only with a grounding check.
+  one reached 68% and an 8B model on my laptop 15%: the model, not the evidence, made the difference.
+  Rules stay the first line for known faults; an LLM is worth it where no rule exists, and only with a
+  grounding check.
 
 ## Quick start
 
 Requirements: a Linux host or VM with Docker, containerlab, Python 3 and Go, and the kernel modules
 `mpls_router`, `mpls_iptunnel`, `ip_gre` and `ipip` loaded ([ch. 01](docs/01-environment.md)).
+
+Tested with: Ubuntu 26.04.1 LTS on ARM64 (aarch64, in a UTM VM on an M4 MacBook Air), Python 3.14.4,
+Go 1.26.8, containerlab 0.82.0, Docker 29.1.3, FRRouting 10.6.2. Not yet tested on x86-64.
+
+No lab needed for the tests: they replay the saved incidents.
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 diagnose/diagnose.py --replay diagnose/results/run-20261201-072503/evidence/20261201-080904-link-loss.json
+```
+
+To run the lab itself:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -163,14 +184,20 @@ diagnose/               rule-based diagnoser, evaluation harness, results
 monitoring/             exporter, Go probe, Prometheus and Grafana config
 triage/                 LLM triage assistant, scorer, results
 tools/                  crash-rate test and fault smoke test
+tests/                  offline tests (replay of all saved incidents), run by .github/workflows/tests.yml
 labs/00-starter/        the first hand-written two-router lab
 docs/                   documentation, starting at docs/00-overview.md
 ```
 
 ## Documentation
 
-Written for readers who know basic IP networking; everything above that is explained, with links to
-go deeper, real output, and what went wrong.
+Written for readers with CCNA-level basics (IP addressing and subnetting, switching and VLANs, static
+routing, the idea of OSPF). Everything beyond that is explained where it is first used, with links to go
+deeper, the real output I got, and what went wrong.
+
+**Follow the build stage by stage:** chapters 02–13 each have a git tag with the code exactly as it was then,
+for example `git checkout stage-06-mpls-backbone` (list them with `git tag -l "stage-*"`; return with
+`git checkout main`).
 
 0. [Overview](docs/00-overview.md)
 1. [Environment](docs/01-environment.md)
@@ -188,6 +215,10 @@ go deeper, real output, and what went wrong.
 13. [LLM triage](docs/13-llm-triage.md)
 - [Troubleshooting log](docs/troubleshooting-log.md) · [Glossary](docs/glossary.md) ·
   [Status and next steps](docs/STATUS.md)
+
+## Licence
+
+[MIT](LICENSE).
 
 ## How I built it
 

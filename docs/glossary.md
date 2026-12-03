@@ -18,6 +18,7 @@ Plain-English definitions of every term used in these docs, alphabetically.
 | **Bogon** | An address range that should never appear in public routing (private or reserved space). |
 | **Bridge (Linux)** | A software Ethernet switch inside the Linux kernel. |
 | **Chaos engineering** | Breaking a system on purpose to learn how it fails before a real outage does it for you. |
+| **CI (continuous integration)** | Running a project's tests automatically on every push, here with GitHub Actions. |
 | **Container** | A lightweight isolated compartment in Linux with its own network stack; each router here is one. |
 | **containerlab** | Tool that builds a network of containers from a YAML topology file. |
 | **Control plane / data plane** | The routers' conversations about paths / the actual forwarding of packets. |
@@ -41,6 +42,7 @@ Plain-English definitions of every term used in these docs, alphabetically.
 | **Ground truth** | The known correct answer, here the fault injector's log. |
 | **Grounding** | Checking that an AI's quoted evidence really appears in the input it was given. |
 | **Hallucination** | Confident, fluent output from a language model that is not supported by its input. |
+| **Hash randomisation** | Python changes the order of a set of strings from one run to the next, on purpose; code must not depend on it. |
 | **Hello** | A small periodic packet routers send to discover and monitor neighbors. |
 | **Hold timer** | How long BGP waits without messages before declaring a neighbor dead (default 180 s). |
 | **Intent-based validation** | Checking a running network against a description of what it should be. |
@@ -76,6 +78,8 @@ Plain-English definitions of every term used in these docs, alphabetically.
 | **Prefix** | An address range, written like `10.1.0.0/16`. |
 | **Prefix-list** | A filter matching routes by address range. |
 | **Prometheus** | A time-series database that regularly pulls (scrapes) metrics from programs. |
+| **Regression test** | A test that checks a bug, once fixed, never comes back. |
+| **Replay** | Re-running an analysis on saved evidence instead of a live system. |
 | **Route-map** | A policy that matches routes and permits, denies or modifies them. |
 | **Router ID** | A router's unique identity within a routing protocol (here, its loopback address). |
 | **Router-on-a-stick** | One router routing between VLANs over a single trunk, using sub-interfaces. |

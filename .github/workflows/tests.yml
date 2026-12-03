@@ -1,0 +1,24 @@
+# Offline checks on every push: no lab needed. The diagnoser is replayed on all 72 saved
+# incidents, the generator renders every router, and the Go probe builds.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: monitoring/probe/go.mod
+      - name: build and vet the Go probe
+        working-directory: monitoring/probe
+        run: go vet ./... && go build ./...

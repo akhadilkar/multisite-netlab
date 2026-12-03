@@ -9,12 +9,22 @@ actually needs: **automated configuration**, **automated health checks**, a **fa
 breaks the network on purpose, a **diagnoser** that works out what broke, **monitoring dashboards**,
 and an **AI assistant** whose answers are checked against the evidence and scored against the truth.
 
-You don't need a networking background to follow along, but I assume the basics (what an IP address,
-a subnet, a router and ping are). If those are new, start with the free
-*Packet Traveling* series on practicalnetworking.net, or search *"how a packet travels through a
-network"*. Everything above that level is
-explained where it is first used, with pointers to go deeper, and every chapter shows the *real*
-output I got, including what went wrong.
+**Who this is for:** I assume CCNA-level basics: IP addressing and subnetting, switching and VLANs,
+static routing, and the idea of a routing protocol such as OSPF. Everything beyond that (multi-area OSPF,
+BGP policy, IS-IS, MPLS, tunnels, BFD, monitoring, evaluation) is explained where it is first used, with
+pointers to go deeper, and every chapter shows the *real* output I got, including what went wrong.
+
+**Following along:** chapters 02–13 each have a git tag holding the code exactly as it was at that
+stage, so you can deploy any stage yourself:
+
+```bash
+git tag -l "stage-*"                     # stage-02-first-ospf ... stage-13-llm-triage
+git checkout stage-06-mpls-backbone      # the code as it was at the end of chapter 06
+git checkout main                        # back to the finished project
+```
+
+Read the docs from `main` (they were written at the end), and expect early stages to contain the bugs
+that later chapters fix.
 
 ## How each chapter is organised
 

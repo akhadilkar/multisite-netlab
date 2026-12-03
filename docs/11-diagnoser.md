@@ -81,6 +81,30 @@ Scoring rules (fixed before the runs):
 
 **60/60 correct across all 12 fault types; median diagnosis time 5.2 s** (range 4.0–18.0 s).
 
+## Offline replay and tests
+
+Every incident's evidence bundle is committed, so the diagnoser can be re-run **without the lab**:
+
+```bash
+python3 diagnose/diagnose.py --replay diagnose/results/run-20261201-072503/evidence/20261201-080904-link-loss.json
+python3 -m unittest discover -s tests -v
+```
+
+`--replay` runs the six rules on the saved command output (the validator's symptoms are taken from the
+bundle as recorded). The tests in `tests/test_offline.py`:
+- replay all **72** saved incidents (12 dev + 60 test) and check each against the ground truth **and**
+  against what the live run recorded: 72/72;
+- check that link probes are numbered the same way in every Python process, and that a bundle numbered in
+  another order is realigned correctly (the bug in [log entry 17](troubleshooting-log.md#17-a-python-sets-order-mislabelled-a-link-probe));
+- check that the LLM's evidence text labels the lossy probe correctly;
+- render the YAML into a config for every router.
+
+GitHub Actions runs them, and builds the Go probe, on every push (`.github/workflows/tests.yml`), so
+anyone can check the 60/60 without building the lab.
+
+Writing the replay test is how I found that bug: on its first run, 71 of 72 replays matched and one did
+not.
+
 ## Design decisions and trade-offs
 
 - **Rules, not machine learning.** Each fault has a clear, explainable signature; rules give an answer
@@ -104,6 +128,10 @@ Scoring rules (fixed before the runs):
 
 - **Recovery, not diagnosis, was the hard part.** 6 of 72 incidents needed a redeploy after revert.
   ([log entry 12](troubleshooting-log.md#12-some-reverts-did-not-recover-in-time))
+- **Saved probe results could be read back under the wrong link name,** because the order of the shared
+  segments came from a Python set. The live diagnoser was unaffected (it collects and reads in the same
+  process), but the LLM evidence was not. Found by the replay test.
+  ([log entry 17](troubleshooting-log.md#17-a-python-sets-order-mislabelled-a-link-probe))
 - I briefly had two different files called `evaluate.py` (diagnoser and LLM). I renamed the LLM one to
   `triage/score.py` to keep commands unambiguous.
 
@@ -112,3 +140,4 @@ Scoring rules (fixed before the runs):
 - Define "correct" before you score, write it into the code, and don't change it after seeing results.
 - The most valuable output isn't the label; it's the evidence line that lets a human verify it in five
   seconds.
+- Keep the raw evidence. Saving every bundle is what made an offline test, and the bug it found, possible.

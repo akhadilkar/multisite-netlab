@@ -57,7 +57,10 @@ flowchart LR
 
 ## What I built
 
-**`lab.clab.yml`** — the containerlab topology: two FRR containers and one link.
+**`lab.clab.yml`** — the containerlab topology: two FRR containers and one link. It still uses FRR
+10.7.1, the version I started with; the main lab later moved to 10.6.2 after an ospfd crash
+([log entry 5](troubleshooting-log.md#5-ospfd-crash-loop-on-a-core2-frr-1071)). Two routers never
+triggered it.
 
 **`daemons`** — FRR's list of which protocol programs to start; `ospfd=yes` turns on OSPF.
 
