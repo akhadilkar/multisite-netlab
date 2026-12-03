@@ -57,7 +57,7 @@ flowchart LR
     p1 -.->|"10.100.13.0/30 · metric 100 (backup)"| p3
 ```
 
-## What we did
+## What I built
 
 - YAML: each backbone router has `isis: {net: …}`, `ldp: true`, and `isis_metric` per core link.
 - Template: IS-IS on the loopback (passive) and core links (point-to-point, with metric); `mpls ldp`

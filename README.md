@@ -1,10 +1,12 @@
 # Multi-Site Routed Network with Automated Fault Diagnosis
 
-A two-site enterprise network with an ISP and an MPLS provider backbone, built entirely in software
-with **containerlab** and **FRRouting**, generated from a single YAML source of truth.
+I built a two-site company network with an ISP and an MPLS provider backbone, entirely in software on
+one laptop, generated from a single YAML file. Then I built the operations tooling around it: automated
+validation, a fault injector, a rule-based diagnoser, monitoring, and an LLM triage assistant, each
+**measured against known ground truth**.
 
-**Stack:** Python · Jinja2 · FRRouting · containerlab · OSPF · BGP · IS-IS · MPLS/LDP · GRE · BFD ·
-Prometheus · Grafana · Go *(monitoring and later stages in progress)*
+**Stack:** Python · Jinja2 · FRRouting · containerlab · Docker · OSPF · BGP · IS-IS · MPLS/LDP · GRE ·
+IP-in-IP · BFD · Prometheus · Grafana · Go · Gemini API / Ollama
 
 ```mermaid
 flowchart LR
@@ -33,51 +35,119 @@ flowchart LR
     aEdge -.->|"GRE / IP-in-IP backup + BFD"| bEdge
 ```
 
-## Features
+## Why I built it
 
-| Feature | Status |
-|---|---|
-| Multi-area OSPF with ABRs, ASBR, DR/BDR election on a shared segment | ✅ |
-| VLANs (router-on-a-stick), DHCP with relay, DNS | ✅ |
-| eBGP to an emulated ISP with inbound and outbound prefix filtering, NAT | ✅ |
-| 3-router IS-IS + MPLS (LDP) backbone; BGP-free core with PE iBGP | ✅ |
-| Second site; GRE and IP-in-IP backup tunnels; local-preference failover; BFD | ✅ |
-| All router configs generated from one YAML file (Python + Jinja2) | ✅ |
-| Automated post-deployment validation | ⬜ planned |
-| Fault injector (12 fault types) and rule-based diagnoser | ⬜ planned |
-| Prometheus, Grafana and a Go loss/latency probe | ⬜ planned |
-| LLM triage assistant answering only from collected command output | ⬜ planned |
+I'm aiming for network production and reliability engineering roles, where the job is not only
+knowing how OSPF or BGP work, but keeping a network healthy with software: generating configs,
+checking them, noticing when something breaks, and finding out why, fast. I wanted one project that
+shows both halves, built with real routing software rather than simulators, and evaluated the way an
+engineer would evaluate a tool: against known answers, with the misses reported.
 
-## Highlights so far
+I only had a MacBook, so everything runs in a Linux VM with containers. That constraint turned out
+to be useful: the whole network can be torn down and rebuilt with one command, which is what makes
+injecting and scoring dozens of faults unattended practical.
 
-- **BGP-free core:** the core router `p2` has no route to either site (`Network unreachable`), yet
-  carries all inter-site traffic as MPLS labels.
-- **Failover tested three ways:** a backbone link loss (IS-IS reroute), loss of the backbone
-  (switch to GRE), and loss of GRE (switch to IP-in-IP).
-- **A one-sided tunnel failure** caught on a packet capture and fixed with BFD.
-- **An intermittent FRR crash** isolated with a controlled A/B experiment across 30 deployments
-  (2/15 crashes with OSPF area-range summarization vs 0/15 without).
+## Results at a glance
 
-Details: [troubleshooting log](docs/troubleshooting-log.md).
+| Part | Result (measured) | Details |
+|---|---|---|
+| Network | 11 FRR routers, 6 hosts; multi-area OSPF, eBGP with prefix filtering and NAT, IS-IS/MPLS backbone with a BGP-free core, GRE and IP-in-IP backup tunnels with BFD | [ch. 02–08](docs/00-overview.md) |
+| Config generation | every router config generated from one YAML file | [ch. 03](docs/03-site-a-multi-area.md) |
+| Validation | **136 checks** (adjacencies, routes, paths by TTL, path MTU, DNS, daemons) in **about 2 s** | [ch. 09](docs/09-validation.md) |
+| Fault injection | **12 fault types**, 163 possible targets, ground truth logged; smoke test 12/12 detected and recovered | [ch. 10](docs/10-fault-injection.md) |
+| Rule-based diagnoser | **60/60** randomised incidents correct (5 per fault type), **median 5.2 s** | [ch. 11](docs/11-diagnoser.md) |
+| Monitoring | Prometheus + Grafana (12 panels) + a Go UDP probe; latency and loss faults visible within seconds | [ch. 12](docs/12-monitoring.md) |
+| LLM triage (Gemini 3.5 Flash Lite) | **41/60 (68%)** fault and location correct, 49/60 fault type; **95%** of quoted evidence found word for word | [ch. 13](docs/13-llm-triage.md) |
+| LLM triage (Gemini 4 Hydrogen, qwen3:8b local) | in progress | [STATUS](docs/STATUS.md) |
+
+![Grafana during a latency fault and then a loss fault](docs/img/dashboard-faults.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+    yaml["netlab.yml<br/>single source of truth"] --> gen["generate.py<br/>+ Jinja2"] --> dep["deploy.sh<br/>containerlab"]
+    dep --> val["validate.py<br/>136 checks"]
+    inj["inject.py<br/>12 faults"] -->|"breaks the lab;<br/>logs ground truth"| dep
+    val --> diag["diagnose.py<br/>rules vs intent"]
+    val --> llm["triage.py<br/>LLM, evidence only"]
+    diag --> score["scored against<br/>ground truth"]
+    llm --> score
+    val --> mon["exporter + Go probe<br/>→ Prometheus → Grafana"]
+```
+
+## What this project shows
+
+- **Protocol depth:** I configured, verified and broke OSPF (areas, ABR/ASBR, DR/BDR), BGP (eBGP/iBGP,
+  filters, local preference, next-hop-self), IS-IS, MPLS/LDP, tunnels and BFD, and debugged them from
+  logs and packet captures, not just from config.
+- **Network automation:** configs, host setup and the topology are generated from one YAML file; the
+  validator, injector, diagnoser and exporter all read the same model of the design.
+- **Reliability thinking:** checks that verify behaviour (paths, TTLs, MTU) rather than "the device
+  answers"; automatic redeploys when a daemon crashes; monitoring with known artifacts explained.
+- **Honest evaluation:** scoring rules fixed before the runs, a dev/test split, per-type results,
+  disclosed limits, and an error analysis of every LLM miss.
+
+## Key design decisions and trade-offs
+
+- **One YAML model of intent, many consumers.** Adding a router adds its configs, checks and fault
+  targets. Trade-off: some rules live in code rather than in the YAML (for example "LDP runs on IS-IS
+  interfaces"), and the LLM evaluation showed exactly that as a weakness.
+- **`docker exec` for collection.** Simple and fast (about 2 s for everything); on real hardware this
+  layer would become SSH, NETCONF or gNMI while the checks stay the same.
+- **Rules first, LLM second.** Rules are explainable and fast, and they can't invent evidence. The LLM is
+  tested as an assistant whose quotes are verified automatically, not as an oracle.
+- **Realistic faults over dramatic ones.** A deny entry in a prefix-list keeps every session up and
+  still breaks inter-site traffic; that is the kind of fault worth automating.
+
+More in each chapter's "Design decisions" section.
+
+## Challenges
+
+Every real problem is in the [troubleshooting log](docs/troubleshooting-log.md) (16 entries). The ones
+I learned most from:
+- **An intermittent FRR crash** on OSPF border routers, isolated with a controlled A/B test over 30
+  deployments to area-range summarization (2/15 crashes with it, 0/15 without).
+- **A one-sided tunnel failure** that black-holed traffic, caught in a packet capture and fixed with BFD.
+- **A stale MPLS label route** after a fault was reverted: every control-plane check passed while traffic
+  looped, which led to a data-plane check of the backbone itself.
+- **A Grafana p95 of 240 ms for a 100 ms delay,** explained by histogram bucket edges.
+- **My own evaluation mistake:** the dev and test incidents shared seeds. I measured its effect (none
+  visible) and disclosed it.
+
+## What I learned
+
+- "Ping works" is not proof: check the path (TTL), the size (MTU) and the forwarding plane, not just
+  the sessions.
+- One passing run proves nothing about an intermittent bug; measure a failure rate.
+- Define "correct" before scoring and don't change it after seeing the results.
+- Simple intent-comparison rules beat a small LLM on known fault types (60/60 vs 68%); the LLM's value
+  is flexibility and explanation, and only with a grounding check.
 
 ## Quick start
 
-Requirements: a Linux host (or VM) with Docker, containerlab, Python 3, and the kernel modules
-`mpls_router`, `mpls_iptunnel`, `ip_gre`, `ipip` loaded.
+Requirements: a Linux host or VM with Docker, containerlab, Python 3 and Go, and the kernel modules
+`mpls_router`, `mpls_iptunnel`, `ip_gre` and `ipip` loaded ([ch. 01](docs/01-environment.md)).
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 docker build -t netlab/frr:10.6.2 images/frr
 docker build -t netlab/host:latest images/host
-./deploy.sh topology/netlab.yml
+
+./deploy.sh topology/netlab.yml                        # generate, deploy, validate
+python3 validate/validate.py topology/netlab.yml       # validate again at any time
+
+python3 faults/inject.py random --blind                # break something
+python3 diagnose/diagnose.py                           # what broke, and where?
+python3 faults/inject.py status --reveal               # was it right?
+python3 faults/inject.py revert
+
+bash monitoring/up.sh                                  # Prometheus :9090, Grafana :3000
+python3 triage/triage.py --live --provider ollama --model qwen3:8b   # or --provider gemini
 ```
 
-Then, for example:
-```bash
-docker exec a-edge vtysh -c "show bgp summary"
-docker exec h1 traceroute -n 10.16.10.10
-```
+The Gemini provider reads its key from `GEMINI_API_KEY`; Ollama's address can be set with `OLLAMA_URL`.
 
 ## Repository layout
 
@@ -85,17 +155,22 @@ docker exec h1 traceroute -n 10.16.10.10
 topology/netlab.yml     single source of truth for the whole network
 templates/              Jinja2 templates (FRR, dnsmasq) and the base daemons file
 generate.py             renders configs, host scripts and the containerlab topology
-deploy.sh               generate + prepare bridges + deploy + start services
+deploy.sh               generate + deploy + validate (redeploys if a daemon crashed)
 images/                 Dockerfiles for the router and host images
-tools/                  helper scripts (e.g. ospf-stability.sh crash-rate test)
+validate/               validator and expectations.yml (what the network should do)
+faults/                 fault injector (12 types)
+diagnose/               rule-based diagnoser, evaluation harness, results
+monitoring/             exporter, Go probe, Prometheus and Grafana config
+triage/                 LLM triage assistant, scorer, results
+tools/                  crash-rate test and fault smoke test
 labs/00-starter/        the first hand-written two-router lab
-docs/                   step-by-step documentation (start at docs/00-overview.md)
+docs/                   documentation, starting at docs/00-overview.md
 ```
 
 ## Documentation
 
-Written for readers without a networking background — each chapter explains the concepts, links to
-deeper material, and shows real output, including what went wrong.
+Written for readers who know basic IP networking; everything above that is explained, with links to
+go deeper, real output, and what went wrong.
 
 0. [Overview](docs/00-overview.md)
 1. [Environment](docs/01-environment.md)
@@ -106,4 +181,17 @@ deeper material, and shows real output, including what went wrong.
 6. [IS-IS + MPLS backbone](docs/06-mpls-backbone.md)
 7. [Site B and the BGP-free core](docs/07-site-b-bgp-free-core.md)
 8. [Backup tunnels and BFD](docs/08-tunnels-and-bfd.md)
-- [Troubleshooting log](docs/troubleshooting-log.md) · [Glossary](docs/glossary.md)
+9. [Automated validation](docs/09-validation.md)
+10. [Fault injection](docs/10-fault-injection.md)
+11. [The diagnoser and its evaluation](docs/11-diagnoser.md)
+12. [Monitoring](docs/12-monitoring.md)
+13. [LLM triage](docs/13-llm-triage.md)
+- [Troubleshooting log](docs/troubleshooting-log.md) · [Glossary](docs/glossary.md) ·
+  [Status and next steps](docs/STATUS.md)
+
+## How I built it
+
+I built this with an AI assistant as a tutor and pair programmer: it explained
+concepts, proposed code and reviewed my outputs. I ran every command, debugged every failure on my own
+machine, and every number in this repository was measured on my lab. The LLM used *inside* the project
+(chapter 13) is separate: Google Gemini models and a local model via Ollama.

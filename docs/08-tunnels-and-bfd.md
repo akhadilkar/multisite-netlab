@@ -54,7 +54,7 @@ flowchart LR
     isp -.-> bEdge
 ```
 
-## What we did
+## What I built
 
 - Loaded the `ip_gre` and `ipip` kernel modules on the VM (persisted in `/etc/modules-load.d/`).
 - YAML: each edge gained `tunnels` (mode, local and remote **public loopback** endpoints), tunnel

@@ -20,7 +20,7 @@ A router with interfaces in more than one area. It translates one area's detail 
 
 ### Route summarization (`area … range`)
 An ABR can condense many routes into one (for example `10.1.0.0/16`) so the rest of the network sees
-a single tidy route. *(We later removed this — see "What went wrong".)*
+a single tidy route. *(I later removed this — see "What went wrong".)*
 
 ### Shared segment and DR/BDR
 When three or more routers share one Ethernet segment, OSPF elects a **DR** and a **BDR** (backup).
@@ -65,7 +65,7 @@ flowchart TB
     aCore2 ---|"10.2.0.0/30 point-to-point"| aAcc2
 ```
 
-## What we did
+## What I built
 
 **Source of truth (excerpt, `topology/netlab.yml`):**
 ```yaml

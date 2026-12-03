@@ -28,7 +28,7 @@ forwards it as a normal (unicast) packet to a DHCP server elsewhere — here, fr
 in VLAN 20.
 
 ### DNS
-Translates names (`h2.site-a.lab`) into addresses. Our server, `dnsmasq`, also learns names
+Translates names (`h2.site-a.lab`) into addresses. My DNS server, `dnsmasq`, also learns names
 automatically from DHCP clients.
 
 ### Passive interface
@@ -61,7 +61,7 @@ flowchart TB
     aAcc2 ---|"10.2.30.0/24"| h3
 ```
 
-## What we did
+## What I built
 
 - **Custom images** (`images/frr/Dockerfile`, `images/host/Dockerfile`): the router image gained
   `dnsmasq` (for relay), full `iproute2` and `tcpdump`; the host image is a small Alpine Linux with

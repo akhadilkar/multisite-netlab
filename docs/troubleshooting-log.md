@@ -122,3 +122,81 @@ configuration file → generated output → running process → logs → packets
   - Change one variable at a time.
   - Part 6's validation will check every routing daemon after each deploy and redeploy if one crashed,
     so fault-injection experiments are never contaminated by crashes that weren't injected.
+
+## 10. The validator blamed the MTU for packet loss
+
+- **Symptom:** in my first blind test (a lossy link), the validator reported an MTU problem on a path.
+- **Evidence:** the 1500-byte "don't fragment" ping had simply lost its packets; there was no
+  "message too long, mtu=…" line in ping's output at all.
+- **Root cause:** the check treated "no reply to the big ping" as "too big for the path".
+- **Fix:** report "too big for the path (path MTU N)" only when ping reports a smaller MTU; otherwise
+  "no reply at all (loss or outage, not proven to be MTU)".
+- **Lesson:** a failed test only proves its specific cause if nothing else could produce the same result.
+
+## 11. A stale MPLS label route that every control-plane check missed
+
+- **Symptom:** after reverting an `ldp-disabled` fault, all IS-IS, LDP and BGP checks passed, yet traffic
+  from p3 to p1's loopback looped inside the backbone. A few minutes later, sessions began to drop as their
+  hold timers expired.
+- **Evidence:** on p2, label 16 had two next hops, p1 *and* p3 (a leftover equal-cost entry), so some
+  packets for p1 were sent back towards p3.
+- **Root cause:** a stale LDP/MPLS forwarding entry left behind after the revert. It happened
+  intermittently, and a manual reproduction did not trigger it, so the exact trigger is unknown.
+- **Fix:** a new validator category, `core`: every LDP router pings every other LDP router's loopback from
+  its own loopback. A stale label path now fails validation instead of hiding behind healthy sessions.
+- **Lesson:** healthy control plane ≠ working data plane. Test the forwarding path itself.
+
+## 12. Some reverts did not recover in time
+
+- **Symptom:** in 6 of 72 evaluation incidents, the network did not validate clean within 150 s of the
+  revert, and the harness redeployed.
+- **Evidence:** the p3 `CUST-B` filter fault in every run (3 of 3), two `bgp-wrong-remote-as` faults and
+  one `ldp-disabled` fault. 5 of these 6 were in the 60 test incidents.
+- **Hypothesis tested:** a back-off timer in the routing daemons delaying recovery. Disproved: a manual
+  revert of the same fault recovered in 19 s.
+- **Status:** open. Recovery is handled (redeploy), and diagnosis results are unaffected, because recovery
+  happens after scoring.
+- **Lesson:** write down disproved hypotheses too; they stop you from re-testing the same idea later.
+
+## 13. A p95 of 240 ms for a 100 ms delay
+
+- **Symptom:** during a 100 ms latency fault, Grafana's p95 RTT showed about 243 ms.
+- **Evidence:** the exact mean (sum ÷ count of the same histogram) was 103 ms.
+- **Root cause:** the probe's histogram has buckets at 100 ms and 250 ms. Every RTT (just above 100 ms) fell
+  into the 100–250 ms bucket, and `histogram_quantile` assumes values are spread evenly inside a
+  bucket, so the 95th percentile lands near its top.
+- **Fix:** a mean line next to p95, with the panel titled "mean (exact) and p95 (bucket estimate)".
+- **Lesson:** a percentile from a histogram is an estimate whose error depends on the bucket edges.
+
+## 14. More loss on the dashboard than was injected
+
+- **Symptom:** 40% loss injected on p2:eth1; probe loss peaked at 63–70%.
+- **Evidence:** at the same time, the validator showed IS-IS, LDP and `core` failures, not just path
+  failures.
+- **Root cause:** the lossy link also carried routing-protocol traffic. Lost hellos and keepalives made
+  adjacencies flap, causing short full outages on top of the random 40%.
+- **Lesson:** data-plane faults spill into the control plane, which also spreads their symptoms far from
+  the faulty link (and makes them harder to diagnose).
+
+## 15. Slow LLM calls, rate limits and daily quotas
+
+- **Symptom:** the first local model call seemed to hang; later, some Gemini answers took about 180 s.
+- **Evidence:** the local call was loading an 8B model and reading 8.7k tokens on a laptop (78–146 s per
+  answer). The 180 s Gemini calls were retry waits after "overloaded" errors; the answers themselves took
+  11–33 s. One model allows only 20 requests per day.
+- **Fix:** a progress line before every call; each retry wait is printed; on any failure the scorer stops
+  **without recording an answer** (so a quota error never counts as a wrong diagnosis) and prints the
+  `--resume` command for the next day.
+- **Lesson:** separate "the model was wrong" from "the API failed" in the data, or the accuracy number
+  quietly mixes the two.
+
+## 16. The dev set and the test set shared seeds
+
+- **Symptom:** found while writing these docs: the dev run (seeds 1000–1011) and the first test batch
+  (seeds 1000–1023) began with the same seeds.
+- **Evidence:** the 12 dev incidents have exactly the same fault and target as the first 12 test
+  incidents; counting repeats, 15 of the 60 test incidents match a dev incident.
+- **Impact:** for the diagnoser, little (deterministic rules). For the LLM: Gemini 3.5 Flash Lite scored
+  10/15 on the overlapping incidents and 31/45 on the rest, so no sign of inflation.
+- **Fix for the future:** separate seed ranges per set, recorded next to each result.
+- **Lesson:** "independent test set" has to be checked, not assumed.

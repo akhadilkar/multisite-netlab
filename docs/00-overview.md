@@ -2,16 +2,19 @@
 
 ## The goal in one paragraph
 
-This project builds a **realistic two-site company network entirely in software**, on one laptop.
-Every "router" is real, industry-grade routing software (FRRouting) running in its own small
-container, wired together by virtual cables. On top of that network we then build the things a
-network-operations team actually needs: **automated configuration**, **automated health checks**,
-a **fault injector** that breaks the network on purpose, a **diagnoser** that works out what broke,
-**monitoring dashboards**, and an **AI assistant** that explains problems using only real evidence.
+I built a **realistic two-site company network entirely in software**, on one laptop. Every "router"
+is real, industry-grade routing software (FRRouting) running in its own small container, wired
+together by virtual cables. On top of that network I built the things a network-operations team
+actually needs: **automated configuration**, **automated health checks**, a **fault injector** that
+breaks the network on purpose, a **diagnoser** that works out what broke, **monitoring dashboards**,
+and an **AI assistant** whose answers are checked against the evidence and scored against the truth.
 
-You do not need a networking background to follow along. Every chapter explains its concepts
-from scratch, points to proper learning material, and shows the *real* output we got — including
-everything that went wrong and how it was diagnosed.
+You don't need a networking background to follow along, but I assume the basics (what an IP address,
+a subnet, a router and ping are). If those are new, start with the free
+*Packet Traveling* series on practicalnetworking.net, or search *"how a packet travels through a
+network"*. Everything above that level is
+explained where it is first used, with pointers to go deeper, and every chapter shows the *real*
+output I got, including what went wrong.
 
 ## How each chapter is organised
 
@@ -20,12 +23,16 @@ everything that went wrong and how it was diagnosed.
 | **Goal** | What this stage adds and why it exists |
 | **Concepts** | Plain-English explanations, then *"to go deeper"* pointers (RFCs, official docs, video search terms) |
 | **Topology** | A diagram of what exists after this stage |
-| **What we did** | The key files and commands, each with what it does |
-| **Verification** | The real output we observed, and how to read it |
+| **What I built** | The key files and commands, each with what it does |
+| **Verification** | The real output I observed, and how to read it |
 | **What went wrong** | Real problems, the evidence, the root cause and the fix |
 | **Lessons** | What this teaches, and what it means for later stages |
 
-## The finished network (as of stage 08)
+Chapters 09–13 (the automation and AI parts) use **How it works** in place of Topology and What I built,
+and add **Design decisions and trade-offs**. Chapter 11 also has a **Limits** section to read before
+quoting its numbers.
+
+## The network
 
 ```mermaid
 flowchart LR
@@ -64,20 +71,17 @@ flowchart LR
 
 | # | Part | Status |
 |---|---|---|
-| 1 | Environment (VM, Docker, containerlab, Git) | ✅ Done — [01](01-environment.md) |
-| 2 | Site A: multi-area OSPF, DR/BDR, VLANs, DHCP, DNS | ✅ Done — [02](02-first-ospf-lab.md), [03](03-site-a-multi-area.md), [04](04-vlans-dhcp-dns.md) |
-| 3 | Config generation from one YAML source of truth (Python + Jinja2) | ✅ Done — [03](03-site-a-multi-area.md) |
-| 4 | eBGP to an emulated ISP, prefix filtering, NAT | ✅ Done — [05](05-ebgp-isp-nat.md) |
-| 5 | IS-IS/MPLS backbone, Site B, GRE and IP-in-IP tunnels | ✅ Done — [06](06-mpls-backbone.md), [07](07-site-b-bgp-free-core.md), [08](08-tunnels-and-bfd.md) |
-| 6 | Automated post-deployment validation (target: under 30 s) | ⬜ Planned |
-| 7 | Fault injector (12 fault types, logged ground truth) | ⬜ Planned |
-| 8 | Rule-based diagnoser, accuracy measured against the injector log | ⬜ Planned |
-| 9 | Prometheus, Grafana, Go latency/loss probe | ⬜ Planned |
-| 10 | LLM triage assistant, evaluated on injected incidents | ⬜ Planned |
-| 11 | Polish: README, diagrams, demo | 🔄 In progress |
-
-Real problems hit along the way are collected in the [troubleshooting log](troubleshooting-log.md).
-Unfamiliar terms are explained in the [glossary](glossary.md).
+| 1 | Environment (VM, Docker, containerlab, Git) | ✅ [01](01-environment.md) |
+| 2 | Site A: multi-area OSPF, DR/BDR, VLANs, DHCP, DNS | ✅ [02](02-first-ospf-lab.md), [03](03-site-a-multi-area.md), [04](04-vlans-dhcp-dns.md) |
+| 3 | Config generation from one YAML source of truth (Python + Jinja2) | ✅ [03](03-site-a-multi-area.md) |
+| 4 | eBGP to an emulated ISP, prefix filtering, NAT | ✅ [05](05-ebgp-isp-nat.md) |
+| 5 | IS-IS/MPLS backbone, Site B, GRE and IP-in-IP tunnels, BFD | ✅ [06](06-mpls-backbone.md), [07](07-site-b-bgp-free-core.md), [08](08-tunnels-and-bfd.md) |
+| 6 | Automated post-deployment validation: 136 checks in about 2 s | ✅ [09](09-validation.md) |
+| 7 | Fault injector: 12 fault types, 163 targets, logged ground truth | ✅ [10](10-fault-injection.md) |
+| 8 | Rule-based diagnoser: 60/60 on randomised injected incidents | ✅ [11](11-diagnoser.md) |
+| 9 | Prometheus, Grafana, Go latency/loss probe | ✅ [12](12-monitoring.md) |
+| 10 | LLM triage assistant, scored on the same 60 incidents | 🔄 [13](13-llm-triage.md): one model done, two running |
+| 11 | Documentation | 🔄 this set of docs; open items in [STATUS](STATUS.md) |
 
 ## A note on the addresses used
 

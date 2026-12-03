@@ -61,7 +61,7 @@ flowchart LR
     bEdge <-->|"eBGP + NAT"| isp
 ```
 
-## What we did
+## What I built
 
 - Template: BGP neighbors can be iBGP (no route-maps required), with `update-source` and `next-hop-self`.
 - YAML: a-edge gained a backbone port, the `10.0.0.0/12` aggregate and `BB-IN`/`BB-OUT` filters; p1 and

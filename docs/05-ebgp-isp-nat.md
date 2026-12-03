@@ -69,7 +69,7 @@ flowchart LR
     isp --- inet
 ```
 
-## What we did
+## What I built
 
 - Renamed the topology to `topology/netlab.yml`: one file for the whole network from here on.
 - Added the ISP (deliberately "sloppy": it leaks `10.1.0.0/16` and `192.168.0.0/16`) and the `inet` host.
@@ -88,7 +88,7 @@ flowchart LR
 # What the ISP sent BEFORE filtering (5 routes, 3 filtered)
 0.0.0.0/0        65000 i
 10.1.0.0/16      65000 i       ← bogon, rejected (would hijack area 1)
-192.0.2.0/24     65000 65001 i ← our own block echoed back, rejected
+192.0.2.0/24     65000 65001 i ← Site A's own block echoed back, rejected
 192.168.0.0/16   65000 i       ← bogon, rejected
 203.0.113.0/24   65000 i
 

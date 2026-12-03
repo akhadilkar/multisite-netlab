@@ -55,7 +55,7 @@ flowchart LR
     r1 ---|"eth1 10.0.12.1/30 — 10.0.12.2/30 eth1<br/>OSPF area 0"| r2
 ```
 
-## What we did
+## What I built
 
 **`lab.clab.yml`** — the containerlab topology: two FRR containers and one link.
 
