@@ -139,14 +139,18 @@ def ask(messages, provider, model, think=False):
         if not key:
             sys.exit("GEMINI_API_KEY is not set (source ~/.netlab-secrets)")
         body = {"model": model, "messages": messages, "temperature": 0}
-        for attempt in range(6):  # back off on rate limits (HTTP 429) and transient errors
+        # Every attempt, even a failed one, counts against the daily request limit, so retry only
+        # twice, with long waits; if the model is still overloaded, stop and resume later.
+        for attempt in range(3):
             try:
                 reply = post(GEMINI_URL, body, {"Authorization": f"Bearer {key}"})["choices"][0]["message"]["content"]
                 break
             except urllib.error.HTTPError as e:
-                if e.code not in (429, 500, 503) or attempt == 5:
+                if e.code not in (429, 500, 503) or attempt == 2:
                     raise RuntimeError(f"Gemini HTTP {e.code}: {e.read()[:300]!r}")
-                time.sleep(30 * (attempt + 1))
+                print(f"   Gemini said HTTP {e.code}; waiting {90 * (attempt + 1)} s (attempt {attempt + 1} of 3)",
+                      flush=True)
+                time.sleep(90 * (attempt + 1))
     else:
         sys.exit(f"unknown provider {provider}")
     return reply, time.time() - start

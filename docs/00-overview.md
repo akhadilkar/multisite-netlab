@@ -80,7 +80,7 @@ flowchart LR
 | 7 | Fault injector: 12 fault types, 163 targets, logged ground truth | ✅ [10](10-fault-injection.md) |
 | 8 | Rule-based diagnoser: 60/60 on randomised injected incidents | ✅ [11](11-diagnoser.md) |
 | 9 | Prometheus, Grafana, Go latency/loss probe | ✅ [12](12-monitoring.md) |
-| 10 | LLM triage assistant, scored on the same 60 incidents | 🔄 [13](13-llm-triage.md): one model done, two running |
+| 10 | LLM triage assistant, scored on the same 60 incidents: Gemini 4 Hydrogen 59/60 | ✅ [13](13-llm-triage.md) (local model run pending) |
 | 11 | Documentation | 🔄 this set of docs; open items in [STATUS](STATUS.md) |
 
 ## A note on the addresses used

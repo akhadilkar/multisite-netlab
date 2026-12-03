@@ -57,8 +57,7 @@ injecting and scoring dozens of faults unattended practical.
 | Fault injection | **12 fault types**, 163 possible targets, ground truth logged; smoke test 12/12 detected and recovered | [ch. 10](docs/10-fault-injection.md) |
 | Rule-based diagnoser | **60/60** randomised incidents correct (5 per fault type), **median 5.2 s** | [ch. 11](docs/11-diagnoser.md) |
 | Monitoring | Prometheus + Grafana (12 panels) + a Go UDP probe; latency and loss faults visible within seconds | [ch. 12](docs/12-monitoring.md) |
-| LLM triage (Gemini 3.5 Flash Lite) | **41/60 (68%)** fault and location correct, 49/60 fault type; **95%** of quoted evidence found word for word | [ch. 13](docs/13-llm-triage.md) |
-| LLM triage (Gemini 4 Hydrogen, qwen3:8b local) | in progress | [STATUS](docs/STATUS.md) |
+| LLM triage | same 60 incidents, evidence only: **Gemini 4 Hydrogen 59/60 (98%)**, every quote verified, median 6.4 s, $2.10 in total; Gemini 3.5 Flash Lite 41/60 (68%), 95% of quotes verified; local qwen3:8b in progress | [ch. 13](docs/13-llm-triage.md) |
 
 ![Grafana during a latency fault and then a loss fault](docs/img/dashboard-faults.png)
 
@@ -95,8 +94,8 @@ flowchart LR
   interfaces"), and the LLM evaluation showed exactly that as a weakness.
 - **`docker exec` for collection.** Simple and fast (about 2 s for everything); on real hardware this
   layer would become SSH, NETCONF or gNMI while the checks stay the same.
-- **Rules first, LLM second.** Rules are explainable and fast, and they can't invent evidence. The LLM is
-  tested as an assistant whose quotes are verified automatically, not as an oracle.
+- **Rules first, LLM second.** Rules are explainable, free and fast, and they can't invent evidence. The LLM
+  is tested as an assistant whose quotes are verified automatically, not as an oracle.
 - **Realistic faults over dramatic ones.** A deny entry in a prefix-list keeps every session up and
   still breaks inter-site traffic; that is the kind of fault worth automating.
 
@@ -121,8 +120,9 @@ I learned most from:
   the sessions.
 - One passing run proves nothing about an intermittent bug; measure a failure rate.
 - Define "correct" before scoring and don't change it after seeing the results.
-- Simple intent-comparison rules beat a small LLM on known fault types (60/60 vs 68%); the LLM's value
-  is flexibility and explanation, and only with a grounding check.
+- With the same evidence and prompt, a strong LLM nearly matched my rules (59/60 vs 60/60) and a small one
+  reached 68%: the model, not the evidence, made the difference. Rules stay the first line for known
+  faults; an LLM is worth it where no rule exists, and only with a grounding check.
 
 ## Quick start
 

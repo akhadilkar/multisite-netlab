@@ -184,7 +184,9 @@ configuration file → generated output → running process → logs → packets
 - **Evidence:** the local call was loading an 8B model and reading 8.7k tokens on a laptop (78–146 s per
   answer). The 180 s Gemini calls were retry waits after "overloaded" errors; the answers themselves took
   11–33 s. One model allows only 20 requests per day.
-- **Fix:** a progress line before every call; each retry wait is printed; on any failure the scorer stops
+- **Further evidence:** the AI Studio usage page showed 16 of 20 daily requests used for only 6 recorded
+  answers: failed attempts count against the limit too.
+- **Fix:** a progress line before every call; at most 3 attempts per question, with each wait printed; on any failure the scorer stops
   **without recording an answer** (so a quota error never counts as a wrong diagnosis) and prints the
   `--resume` command for the next day.
 - **Lesson:** separate "the model was wrong" from "the API failed" in the data, or the accuracy number

@@ -70,27 +70,44 @@ flowchart LR
 | Model | Incidents | Type + location | Type only | Quotes found verbatim | Median time |
 |---|---|---|---|---|---|
 | Rule-based diagnoser ([ch. 11](11-diagnoser.md)) | 60 test | **60/60** | 60/60 | n/a | 5.2 s |
+| **Gemini 4 Hydrogen** | 60 test | **59/60 (98%)** | 60/60 | 268/268 (100%) | 6.4 s† |
 | Gemini 3.5 Flash Lite | 60 test | **41/60 (68%)** | 49/60 (82%) | 230/243 (95%) | 1.1 s |
 | Gemini 3 Flash | 12 dev | 12/12 | 12/12 | 53/53 | 11–33 s* |
 | qwen3:8b (local), first prompt | 3 | 0/3 | 0/3 | 10/12 | 78–146 s |
-| Gemini 4 Hydrogen | 60 test | *pending* | | | |
 | qwen3:8b (local), final prompt | 60 test | *planned* | | | |
 
 \* 4 of the 12 answers took 11–33 s; the other 8 took 174–203 s because the free-tier preview model
 returned "overloaded" errors and my code waited and retried.
+† The first 6 Hydrogen answers ran on the free tier, with "overloaded" retries inside the times; the other
+54 ran on a paid key and cost **$2.10** in total (about 4 cents per incident).
 
-Gemini 3.5 Flash Lite by fault type (5 incidents each):
+By fault type (5 incidents each; type and location correct):
 
-| Fault | Correct | Fault | Correct |
+| Fault | Hydrogen | Flash Lite | Diagnoser |
 |---|---|---|---|
-| bgp-filter-block | 4/5 | link-loss | 3/5 |
-| bgp-wrong-remote-as | 5/5 | ospf-area-mismatch | 5/5 |
-| ldp-disabled | 4/5 | ospf-auth-mismatch | 4/5 |
-| link-down | 0/5 | ospf-duplicate-router-id | 2/5 |
-| link-latency | 4/5 | ospf-hello-mismatch | 5/5 |
-| ospf-mtu-mismatch | 5/5 | ospf-network-type-mismatch | 0/5 |
+| bgp-filter-block | 5/5 | 4/5 | 5/5 |
+| bgp-wrong-remote-as | 5/5 | 5/5 | 5/5 |
+| ldp-disabled | 5/5 | 4/5 | 5/5 |
+| link-down | 5/5 | 0/5 | 5/5 |
+| link-latency | 5/5 | 4/5 | 5/5 |
+| link-loss | 4/5 | 3/5 | 5/5 |
+| ospf-area-mismatch | 5/5 | 5/5 | 5/5 |
+| ospf-auth-mismatch | 5/5 | 4/5 | 5/5 |
+| ospf-duplicate-router-id | 5/5 | 2/5 | 5/5 |
+| ospf-hello-mismatch | 5/5 | 5/5 | 5/5 |
+| ospf-mtu-mismatch | 5/5 | 5/5 | 5/5 |
+| ospf-network-type-mismatch | 5/5 | 0/5 | 5/5 |
 
-## What the misses say (error analysis of the 19)
+**The headline:** with the same prompt and the same evidence, the stronger model got 59 of 60 right
+and quoted the evidence word for word every time. The smaller model's misses were therefore mostly
+the model's limits, not missing evidence. Hydrogen's one miss was a 40% loss fault on a-acc1's
+access link (towards the hosts), which it placed on a-core1's link instead; Flash Lite missed the same
+incident.
+
+The incidents were captured on 24 November and 1 December 2026, after Gemini 4 Hydrogen's release
+(12 November), from my own private lab, so the model can't have seen them before.
+
+## What Flash Lite's misses say (error analysis of the 19)
 
 I read every wrong answer's explanation and checked my own claims against the raw evidence.
 
@@ -113,8 +130,8 @@ would be chosen after seeing the results, and the evidence does show which end w
 **Dev/test overlap, disclosed.** The dev run and the first test batch used the same seeds (1000–1011),
 so 15 of the 60 test incidents share their fault and target with a dev incident (fresh captures, same
 fault). The first prompt revision was also prompted by the 0/3 qwen3 run on 3 of those incidents.
-Flash Lite scored 10/15 (67%) on the overlapping incidents and 31/45 (69%) on the rest, so there is no
-sign the overlap inflated the result.
+Flash Lite scored 10/15 (67%) on the overlapping incidents and 31/45 (69%) on the rest; Hydrogen scored
+15/15 and 44/45. There is no sign the overlap inflated either result.
 
 ## Design decisions and trade-offs
 
@@ -136,17 +153,24 @@ sign the overlap inflated the result.
    reading 8.7k tokens on a laptop takes minutes. I added a progress line before every call.
    ([log entry 15](troubleshooting-log.md#15-slow-llm-calls-rate-limits-and-daily-quotas))
 2. **"Slow" Gemini answers were really retries** after "overloaded" errors, and one model allows only 20
-   requests a day. `score.py` now prints each wait, stops without recording on failure, and resumes.
+   requests a day, with failed attempts counting against it. My code now retries at most twice with long,
+   printed waits; `score.py` stops without recording on failure and resumes later.
 3. **The dev/test seed overlap** described above: a mistake in how I set up the runs, caught when I wrote
    these docs. ([log entry 16](troubleshooting-log.md#16-the-dev-set-and-the-test-set-shared-seeds))
 
 ## Lessons
 
-- On faults with a known signature, **simple rules beat the LLM**: 60/60 in 5 s vs 68% for the small model
-  tested so far. The LLM's value is flexibility and explanation, and it needs a grounding check to be
-  trusted.
+- **The model made the difference.** With identical evidence and prompt, a strong model nearly matched the rules
+  (59/60 in about 6 s vs 60/60 in 5 s), with every quote verified; a small model reached 68%. The
+  weaknesses I found in my prompt and YAML (label before reasoning, the implicit LDP rule) hurt the small
+  model; the strong model got past them, so they are still worth fixing.
+- **Rules are still the right first line** for known fault types: free, deterministic, explainable. An LLM
+  is most useful where no rule exists yet, and only with a grounding check.
 - **Order matters in structured output:** ask for the reasoning before the conclusion.
 - **Implicit rules in code are invisible to anyone reading the data,** human or model. If the intent
   file doesn't say it, it isn't part of the intent.
 - **Error analysis is where the learning is.** The 68% alone says little; the patterns in the 19 misses
   point to fixes in my own prompt and YAML.
+- **Finishing a measurement can be worth a few dollars.** The free tier's 20 requests a day (with failed
+  retries counting against it) would have stretched one run over a week; a $5 prepaid credit with
+  auto-reload off finished it in about 10 minutes for $2.10, with a hard spending cap.

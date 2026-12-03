@@ -104,7 +104,7 @@ def main():
     topo = V.Topology(yaml.safe_load(T.TOPOLOGY.read_text()))
     label = f"{args.provider}-{re.sub(r'[^A-Za-z0-9.]+', '_', args.model)}{'-think' if args.think else ''}"
     if args.resume:
-        out_dir = Path(args.resume)
+        out_dir = Path(args.resume).resolve()  # accept a relative path, as printed by the stop message
         rows = [json.loads(l) for l in (out_dir / "answers.jsonl").read_text().splitlines() if l.strip()]
     else:
         out_dir = ROOT / "triage" / "results" / f"{label}-{time.strftime('%Y%m%d-%H%M%S')}"
