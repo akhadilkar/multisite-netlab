@@ -74,12 +74,16 @@ flowchart LR
 | Gemini 3.5 Flash Lite | 60 test | **41/60 (68%)** | 49/60 (82%) | 230/243 (95%) | 1.1 s |
 | Gemini 3 Flash | 12 dev | 12/12 | 12/12 | 53/53 | 11–33 s* |
 | qwen3:8b (local), first prompt | 3 | 0/3 | 0/3 | 10/12 | 78–146 s |
-| qwen3:8b (local), final prompt | 60 test | *planned* | | | |
+| qwen3:8b (local, on the Mac) | first 20 of 60 test‡ | 3/20 (15%) | 3/20 | 139/181 (77%) | 226 s |
 
 \* 4 of the 12 answers took 11–33 s; the other 8 took 174–203 s because the free-tier preview model
 returned "overloaded" errors and my code waited and retried.
 † The first 6 Hydrogen answers ran on the free tier, with "overloaded" retries inside the times; the other
 54 ran on a paid key and cost **$2.10** in total (about 4 cents per incident).
+‡ I stopped the local run after 20 incidents (all 12 fault types included): answers took 2.5–5 minutes
+each and grew slower as the fanless laptop heated up, the 21st passed my 10-minute limit, and the
+result was already clear. All 20 of its answers named an OSPF fault (18 an area or hello mismatch),
+whatever the actual fault was. I report the 20 as they are rather than finishing or dropping the run.
 
 By fault type (5 incidents each; type and location correct):
 
@@ -161,7 +165,9 @@ Flash Lite scored 10/15 (67%) on the overlapping incidents and 31/45 (69%) on th
 ## Lessons
 
 - **The model made the difference.** With identical evidence and prompt, a strong model nearly matched the rules
-  (59/60 in about 6 s vs 60/60 in 5 s), with every quote verified; a small model reached 68%. The
+  (59/60 in about 6 s vs 60/60 in 5 s), with every quote verified; a small hosted model reached 68%, and
+  an 8B model on my laptop 15% at about 4 minutes per answer. Running locally keeps data private, but for
+  an 8,700-token prompt like this it needs far more than a laptop-sized model. The
   weaknesses I found in my prompt and YAML (label before reasoning, the implicit LDP rule) hurt the small
   model; the strong model got past them, so they are still worth fixing.
 - **Rules are still the right first line** for known fault types: free, deterministic, explainable. An LLM

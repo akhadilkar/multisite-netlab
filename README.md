@@ -57,7 +57,7 @@ injecting and scoring dozens of faults unattended practical.
 | Fault injection | **12 fault types**, 163 possible targets, ground truth logged; smoke test 12/12 detected and recovered | [ch. 10](docs/10-fault-injection.md) |
 | Rule-based diagnoser | **60/60** randomised incidents correct (5 per fault type), **median 5.2 s** | [ch. 11](docs/11-diagnoser.md) |
 | Monitoring | Prometheus + Grafana (12 panels) + a Go UDP probe; latency and loss faults visible within seconds | [ch. 12](docs/12-monitoring.md) |
-| LLM triage | same 60 incidents, evidence only: **Gemini 4 Hydrogen 59/60 (98%)**, every quote verified, median 6.4 s, $2.10 in total; Gemini 3.5 Flash Lite 41/60 (68%), 95% of quotes verified; local qwen3:8b in progress | [ch. 13](docs/13-llm-triage.md) |
+| LLM triage | same 60 incidents, evidence only: **Gemini 4 Hydrogen 59/60 (98%)**, every quote verified, median 6.4 s, $2.10 in total; Gemini 3.5 Flash Lite 41/60 (68%), 95% of quotes verified; local qwen3:8b 3/20 (15%), stopped early: about 4 min per answer | [ch. 13](docs/13-llm-triage.md) |
 
 ![Grafana during a latency fault and then a loss fault](docs/img/dashboard-faults.png)
 
@@ -120,8 +120,8 @@ I learned most from:
   the sessions.
 - One passing run proves nothing about an intermittent bug; measure a failure rate.
 - Define "correct" before scoring and don't change it after seeing the results.
-- With the same evidence and prompt, a strong LLM nearly matched my rules (59/60 vs 60/60) and a small one
-  reached 68%: the model, not the evidence, made the difference. Rules stay the first line for known
+- With the same evidence and prompt, a strong LLM nearly matched my rules (59/60 vs 60/60), a small hosted
+  one reached 68% and an 8B model on my laptop 15%: the model, not the evidence, made the difference. Rules stay the first line for known
   faults; an LLM is worth it where no rule exists, and only with a grounding check.
 
 ## Quick start
@@ -144,7 +144,7 @@ python3 faults/inject.py status --reveal               # was it right?
 python3 faults/inject.py revert
 
 bash monitoring/up.sh                                  # Prometheus :9090, Grafana :3000
-python3 triage/triage.py --live --provider ollama --model qwen3:8b   # or --provider gemini
+python3 triage/triage.py --live --provider gemini --model gemini-4-hydrogen   # or --provider ollama
 ```
 
 The Gemini provider reads its key from `GEMINI_API_KEY`; Ollama's address can be set with `OLLAMA_URL`.

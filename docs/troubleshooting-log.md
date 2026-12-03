@@ -189,6 +189,8 @@ configuration file → generated output → running process → logs → packets
 - **Fix:** a progress line before every call; at most 3 attempts per question, with each wait printed; on any failure the scorer stops
   **without recording an answer** (so a quota error never counts as a wrong diagnosis) and prints the
   `--resume` command for the next day.
+- **Later:** the full local run slowed from about 150 s to about 290 s per answer as the fanless laptop
+  heated up, and the 21st answer passed the 10-minute limit. I stopped there and reported 20 of 60.
 - **Lesson:** separate "the model was wrong" from "the API failed" in the data, or the accuracy number
   quietly mixes the two.
 
